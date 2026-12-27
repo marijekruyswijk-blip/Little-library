@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Your little library</title>
+  <meta name="theme-color" content="#7a58b8">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Little Library">
+  <link id="ico" rel="icon" type="image/svg+xml">
+  <link id="aico" rel="apple-touch-icon">
+  <link id="mf" rel="manifest">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body{margin:0;padding:18px;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));background:#f1edf9;color:#2b2438;font:14px/1.4 system-ui,-apple-system,sans-serif}
+    .w{max-width:440px;margin:auto}
+    h1,h3{margin:0;font-family:Georgia,serif;font-weight:500}
+    .c,.b{background:#fff;border:1px solid #d6cceb;border-radius:20px;padding:13px;margin-top:11px}
+    .r{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .h{display:none}
+    input,select{width:100%;padding:8px;margin-top:6px;border:1px solid #d6cceb;border-radius:10px;font:inherit;box-sizing:border-box}
+    button{border:1px solid #d6cceb;background:#fff;color:#2b2438;border-radius:999px;padding:6px 11px;font:inherit;cursor:pointer}
+    .p{background:#7a58b8;border-color:#7a58b8;color:#fff;font-weight:600}
+    .b{display:flex;gap:11px}
+    img{width:88px;height:132px;border-radius:11px;object-fit:cover;background:#e7dff6;flex-shrink:0}
+    .bar{height:6px;background:#e7dff6;border-radius:999px;overflow:hidden;margin:5px 0}
+    .bar i{display:block;height:100%;background:#7a58b8}
+    .m{color:#6c647d;font-size:12px}
+    .g{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6c647d;padding:3px 8px}
+    .gf{width:auto;margin:0;padding:6px 11px;border-radius:999px;background:#fff;color:#2b2438}
+    .gf.on{background:#7a58b8;border-color:#7a58b8;color:#fff;font-weight:600}
+    .srch{margin-top:10px;background:#fff;border-radius:999px;padding:8px 13px}
+    .rst{background:#e7dff6;border-color:#d6cceb;color:#2b2438;font-weight:600}
+    .stars{display:inline-flex;gap:1px;margin-top:4px}
+    .st{border:0;background:none;padding:0 1px;font-size:15px;line-height:1;color:#d6cceb}
+    .st.on{color:#7a58b8}
+  </style>
+</head>
+<body>
+<div class="w">
+  <form id="auth" class="c">
+    <h1>Your little library</h1>
+    <input id="em" type="email" required placeholder="E-mail">
+    <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
+    <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
+  </form>
+  <main id="app" class="h">
+    <div class="r">
+      <div>
+        <h1>Your little library</h1>
+        <div id="st" class="m"></div>
+      </div>
+      <div class="r">
+        <button id="inst" type="button" class="rst h">Installeer app</button>
+        <button id="tog" class="p">+ Add a book</button>
+      </div>
+    </div>
+    <div class="r m" style="margin-top:9px">
+      <span id="who"></span>
+      <span class="r">
+        <button id="exp" type="button">Export</button>
+        <button id="imp" type="button">Import</button>
+        <input id="fl" type="file" accept=".json" class="h">
+        <button id="out" type="button">Uit</button>
+      </span>
+    </div>
+    <form id="add" class="c h">
+      <div class="r" style="flex-wrap:nowrap">
+        <input id="q" placeholder="Zoek titel..." style="margin:0">
+        <button id="fnd" type="button">Zoek</button>
+      </div>
+      <input id="ti" required placeholder="Titel">
+      <input id="au" required placeholder="Auteur">
+      <div class="r" style="flex-wrap:nowrap">
+        <input id="pg" type="number" min="0" value="0" placeholder="Pagina">
+        <input id="tt" type="number" min="1" value="250" placeholder="Totaal">
+      </div>
+      <div class="r" style="flex-wrap:nowrap">
+        <select id="ss">
+          <option value="reading">Reading now</option>
+          <option value="want">Want to read</option>
+          <option value="finished">Finished</option>
+        </select>
+        <input id="gn" placeholder="Genre (ROMANCE)">
+      </div>
+      <select id="rt" aria-label="Sterbeoordeling">
+        <option value="0">Geen beoordeling</option>
+        <option value="1">1 ster</option>
+        <option value="2">2 sterren</option>
+        <option value="3">3 sterren</option>
+        <option value="4">4 sterren</option>
+        <option value="5">5 sterren</option>
+      </select>
+      <input id="cv" placeholder="Cover URL">
+      <button class="p" style="width:100%;margin-top:7px">Opslaan</button>
+    </form>
+    <input id="lq" type="search" class="srch" placeholder="Zoek in je lijst op titel of auteur..." aria-label="Zoek in je boekenlijst">
+    <div id="ls"></div>
+    <div id="ft" class="r" style="justify-content:flex-start;margin-top:12px"></div>
+  </main>
+</div>
+<script>
+  const iconSvg = '<svg xmlns="http:' + '//www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7a58b8"/><rect x="116" y="108" width="64" height="296" rx="14" fill="#f1edf9"/><rect x="196" y="136" width="64" height="268" rx="14" fill="#e7dff6"/><rect x="276" y="120" width="64" height="284" rx="14" fill="#fff" transform="rotate(-8 308 262)"/></svg>';
+  const iconUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
+  ico.href = iconUrl;
+  aico.href = iconUrl;
+  mf.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify({
+    name: "Your little library",
+    short_name: "Little Library",
+    start_url: location.href.split("#")[0],
+    display: "standalone",
+    background_color: "#f1edf9",
+    theme_color: "#7a58b8",
+    icons: [{src: iconUrl, sizes: "any", type: "image/svg+xml", purpose: "any maskable"}]
+  }));
+
+  const SB_URL = "zignmepjtoltvejefcxt";
+  const KEY = "sb_publishable_WcUGyFj60T9Ld75DrxgHag_d6aKfwJ6";
+  const OPENLIB_BASE = "https:" + "//openlibrary.org";
+  const COVERS_BASE = "https:" + "//covers.openlibrary.org";
+  const hasCloud = !SB_URL.startsWith("PLAK_") && !KEY.startsWith("PLAK_") && window.supabase;
+  const sb = hasCloud ? window.supabase.createClient(SB_URL, KEY) : null;
+
+  const L = {all:"All books",reading:"Reading now",finished:"Finished",want:"Want to read",fav:"Favourites"};
+  const SORTS = {recent:"Nieuwste",rating:"Beoordeling (hoog–laag)",pct:"Voortgang (%)",title:"Titel (A–Z)",author:"Auteur (A–Z)"};
+  const E = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const normG = g => (String(g || "").trim() || "FICTION").toUpperCase();
+  const normR = r => Math.max(0, Math.min(5, Math.round(Number(r) || 0)));
+  const pctOf = b => Math.min(100, Math.round(b.page / Math.max(1, b.total) * 100));
+  let user, books = [], flt = "all", gflt = "", qflt = "", sflt = "recent", deferredPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    inst.classList.remove("h");
+  });
+  inst.onclick = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    inst.classList.add("h");
+  };
+  window.addEventListener("appinstalled", () => inst.classList.add("h"));
+
+  const save = async () => {
+    if (sb) {
+      const {error} = await sb.from("libraries").upsert({user_id:user.id,books});
+      if (error) return alert("Opslaan mislukt: " + error.message);
+    } else {
+      localStorage.setItem("lib_books_" + user.email, JSON.stringify(books));
+    }
+    draw();
+  };
+
+  const open = async u => {
+    user = u;
+    if (sb) {
+      const {data, error} = await sb.from("libraries").select("books").eq("user_id", u.id).maybeSingle();
+      if (error) alert("Laden mislukt: " + error.message);
+      books = Array.isArray(data?.books) ? data.books : [];
+    } else {
+      books = JSON.parse(localStorage.getItem("lib_books_" + u.email) || "[]");
+    }
+    who.textContent = u.email + (sb ? " (cloud)" : " (lokaal)");
+    auth.classList.add("h");
+    app.classList.remove("h");
+    draw();
+  };
+
+  auth.onsubmit = async e => {
+    e.preventDefault();
+    const email = em.value.trim().toLowerCase(), password = pw.value;
+    if (sb) {
+      let {data, error} = await sb.auth.signInWithPassword({email, password});
+      if (error) ({data, error} = await sb.auth.signUp({email, password}));
+      if (error) return alert(error.message);
+      if (!data.session) return alert("Bevestig eerst je e-mail.");
+      open(data.user);
+      return;
+    }
+    const db = JSON.parse(localStorage.getItem("lib_users") || "{}");
+    if (db[email] && db[email] !== password) return alert("Verkeerd wachtwoord.");
+    db[email] = password;
+    localStorage.setItem("lib_users", JSON.stringify(db));
+    localStorage.setItem("lib_session", email);
+    open({id: email, email});
+  };
+
+  out.onclick = async () => {
+    if (sb) await sb.auth.signOut();
+    localStorage.removeItem("lib_session");
+    location.reload();
+  };
+
+  tog.onclick = () => add.classList.toggle("h");
+  lq.oninput = () => { qflt = lq.value.trim().toLowerCase(); draw(); };
+
+  fnd.onclick = async () => {
+    const d = (await (await fetch(`${OPENLIB_BASE}/search.json?q=${encodeURIComponent(q.value)}&limit=1`)).json()).docs?.[0];
+    if (!d) return alert("Niet gevonden.");
+    ti.value = d.title || "";
+    au.value = d.author_name?.[0] || "";
+    if (d.number_of_pages_median) tt.value = d.number_of_pages_median;
+    if (d.subject?.[0]) gn.value = String(d.subject[0]).slice(0, 18).toUpperCase();
+    cv.value = d.cover_i ? `${COVERS_BASE}/b/id/${d.cover_i}-L.jpg` : "";
+  };
+
+  add.onsubmit = e => {
+    e.preventDefault();
+    books.unshift({
+      id: Date.now(),
+      title: ti.value.trim(),
+      author: au.value.trim(),
+      page: +pg.value || 0,
+      total: Math.max(1, +tt.value || 1),
+      status: ss.value,
+      genre: normG(gn.value),
+      rating: normR(rt.value),
+      fav: false,
+      cover: cv.value.trim()
+    });
+    add.reset();
+    add.classList.add("h");
+    save();
+  };
+
+  exp.onclick = () => {
+    const href = window.URL.createObjectURL(new Blob([JSON.stringify(books, null, 2)], {type:"application/json"}));
+    Object.assign(document.createElement("a"), {href, download:"library.json"}).click();
+    window.URL.revokeObjectURL(href);
+  };
+
+  imp.onclick = () => fl.click();
+  fl.onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const d = JSON.parse(await file.text());
+    if (Array.isArray(d)) { books = d; save(); }
+  };
+
+  function draw() {
+    const genres = [...new Set(books.map(b => normG(b.genre)))].sort();
+    if (gflt && !genres.includes(gflt)) gflt = "";
+    const matchQ = b => !qflt || `${b.title} ${b.author}`.toLowerCase().includes(qflt);
+    const byGenre = books.filter(b => (!gflt || normG(b.genre) == gflt) && matchQ(b));
+    const cnt = k => k == "all" ? byGenre.length : k == "fav" ? byGenre.filter(b => b.fav).length : byGenre.filter(b => b.status == k).length;
+    st.textContent = `${cnt("finished")} finished · ${cnt("reading")} in progress · ${cnt("want")} waiting for you`;
+    const shown = byGenre.filter(b => flt == "all" || (flt == "fav" ? b.fav : b.status == flt)).slice();
+    if (sflt == "rating") shown.sort((a, b) => normR(b.rating) - normR(a.rating));
+    if (sflt == "pct") shown.sort((a, b) => pctOf(b) - pctOf(a));
+    if (sflt == "title") shown.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "nl"));
+    if (sflt == "author") shown.sort((a, b) => String(a.author || "").localeCompare(String(b.author || ""), "nl"));
+    ls.innerHTML = shown.map(b => {
+      const p = pctOf(b), r = normR(b.rating);
+      const stars = `<div class="stars" aria-label="Beoordeling ${r} van 5">${[1,2,3,4,5].map(n => `<button type="button" class="st${n<=r?" on":""}" data-r="${b.id}:${n}" title="${n} sterren">${n<=r?"★":"☆"}</button>`).join("")}</div>`;
+      return `<article class="b"><img src="${E(b.cover)}" onerror="this.removeAttribute('src')"><div style="flex:1;min-width:0"><div class="r"><button data-s="${b.id}">${L[b.status]}</button><button data-v="${b.id}">${b.fav?"♥":"♡"}</button></div><h3 style="margin-top:5px">${E(b.title)}</h3><div class="m">by ${E(b.author)}</div>${stars}<div class="r m" style="margin-top:6px"><button data-p="${b.id}">Page ${b.page} of ${b.total}</button><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="r"><button type="button" class="g" title="Genre wijzigen" data-g="${b.id}">${E(normG(b.genre))}</button><button class="m" data-d="${b.id}">Remove</button></div></div></article>`;
+    }).join("") || `<p class="m">Nog geen boeken.</p>`;
+    const matched = books.filter(matchQ);
+    const gCounts = Object.fromEntries(genres.map(g => [g, matched.filter(b => normG(b.genre) == g).length]));
+    const gSelect = `<select id="gf" class="gf${gflt?" on":""}" aria-label="Filter op genre"><option value="">All genres (${matched.length})</option>${genres.map(g => `<option value="${E(g)}"${gflt==g?" selected":""}>${E(g)} (${gCounts[g]})</option>`).join("")}</select>`;
+    const sSelect = `<select id="sf" class="gf${sflt!="recent"?" on":""}" aria-label="Sorteer boeken">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}"${sflt==k?" selected":""}>Sorteer: ${t}</option>`).join("")}</select>`;
+    const hasFilter = flt != "all" || gflt || qflt || sflt != "recent";
+    const resetBtn = hasFilter ? `<button type="button" class="rst" data-rst="1">Filters wissen</button>` : "";
+    ft.innerHTML = Object.entries(L).map(([k, t]) => `<button class="${flt==k?"p":""}" data-f="${k}">${t} (${cnt(k)})</button>`).join("") + gSelect + sSelect + resetBtn;
+  }
+
+  document.onchange = e => {
+    if (e.target.id == "gf") { gflt = e.target.value; draw(); }
+    if (e.target.id == "sf") { sflt = e.target.value; draw(); }
+  };
+
+  document.onclick = e => {
+    const d = e.target.dataset;
+    if (d.rst) { flt = "all"; gflt = ""; qflt = ""; sflt = "recent"; lq.value = ""; draw(); return; }
+    if (d.f) { flt = d.f; draw(); }
+    if (d.r) {
+      const [id, val] = d.r.split(":");
+      const rb = books.find(x => x.id == id);
+      if (rb) { rb.rating = normR(rb.rating) == +val ? 0 : +val; save(); }
+      return;
+    }
+    const b = books.find(x => x.id == (d.s || d.v || d.p || d.g || d.d));
+    if (!b) return;
+    if (d.s) b.status = ["reading","finished","want"][(["reading","finished","want"].indexOf(b.status)+1)%3];
+    if (d.v) b.fav = !b.fav;
+    if (d.p) { const n = prompt("Pagina:", b.page); if (n !== null) b.page = Math.max(0, Math.min(b.total, +n || 0)); }
+    if (d.g) { const g = prompt("Genre:", normG(b.genre)); if (g !== null) b.genre = normG(g); }
+    if (d.d) books = books.filter(x => x !== b);
+    save();
+  };
+
+  if (sb) {
+    sb.auth.getSession().then(({data}) => data.session?.user && open(data.session.user));
+  } else {
+    const saved = localStorage.getItem("lib_session");
+    if (saved) open({id: saved, email: saved});
+  }
+</script>
+</body>
+</html>
