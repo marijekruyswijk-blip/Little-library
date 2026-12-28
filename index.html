@@ -331,11 +331,110 @@
   };
 
   if (sb) {
-    sb.auth.getSession().then(({data}) => data.session?.user && open(data.session.user));
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        openNewPasswordDialog();
+      } else if (session?.user && !pwDialog.open) {
+        open(session.user);
+      }
+    });
+
+    sb.auth.getSession().then(({ data }) => {
+      if (window.location.hash.includes("type=recovery")) {
+        openNewPasswordDialog();
+      } else if (data.session?.user) {
+        open(data.session.user);
+      }
+    });
   } else {
     const saved = localStorage.getItem("lib_session");
-    if (saved) open({id: saved, email: saved});
+    if (saved) open({ id: saved, email: saved });
   }
+
+  const pwDialog = document.getElementById("pwDialog");
+  const pwResetForm = document.getElementById("pwResetForm");
+  const pwNewForm = document.getElementById("pwNewForm");
+  const pwEmail = document.getElementById("pwEmail");
+  const pwResetMsg = document.getElementById("pwResetMsg");
+  const pwNewInput = document.getElementById("pwNewInput");
+  const pwNewConfirm = document.getElementById("pwNewConfirm");
+  const pwNewMsg = document.getElementById("pwNewMsg");
+
+  function openResetDialog() {
+    pwResetForm.hidden = false;
+    pwNewForm.hidden = true;
+    pwResetMsg.textContent = "";
+    if (!pwDialog.open) pwDialog.showModal();
+  }
+
+  function openNewPasswordDialog() {
+    pwResetForm.hidden = true;
+    pwNewForm.hidden = false;
+    pwNewMsg.textContent = "";
+    pwNewInput.value = "";
+    pwNewConfirm.value = "";
+    if (!pwDialog.open) pwDialog.showModal();
+  }
+
+  document.getElementById("pwResetClose")?.addEventListener("click", () => {
+    pwDialog.close();
+  });
+
+  const forgotTrigger =
+    document.getElementById("forgotBtn") ||
+    [...document.querySelectorAll("button, a")].find(el =>
+      el.textContent.trim().toLowerCase().includes("wachtwoord vergeten")
+    );
+
+  forgotTrigger?.addEventListener("click", e => {
+    e.preventDefault();
+    openResetDialog();
+  });
+
+  pwResetForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!sb) {
+      pwResetMsg.textContent = "Cloudopslag (Supabase) is niet actief.";
+      return;
+    }
+    const email = pwEmail.value.trim();
+    const redirectTo = window.location.origin + window.location.pathname;
+    pwResetMsg.textContent = "Bezig met versturen...";
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+    pwResetMsg.textContent = error
+      ? `Fout: ${error.message}`
+      : "Herstellink verstuurd. Controleer je inbox en spammap.";
+  });
+
+  pwNewForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!sb) {
+      pwNewMsg.textContent = "Cloudopslag (Supabase) is niet actief.";
+      return;
+    }
+    const pw1 = pwNewInput.value;
+    const pw2 = pwNewConfirm.value;
+    if (pw1.length < 6) {
+      pwNewMsg.textContent = "Kies een wachtwoord van minimaal 6 tekens.";
+      return;
+    }
+    if (pw1 !== pw2) {
+      pwNewMsg.textContent = "De twee wachtwoorden zijn niet gelijk.";
+      return;
+    }
+    pwNewMsg.textContent = "Bezig met opslaan...";
+    const { data, error } = await sb.auth.updateUser({ password: pw1 });
+    if (error) {
+      pwNewMsg.textContent = `Fout: ${error.message}`;
+      return;
+    }
+    pwNewMsg.textContent = "Wachtwoord opgeslagen. Je bent nu ingelogd.";
+    history.replaceState(null, "", window.location.pathname);
+    setTimeout(() => {
+      pwDialog.close();
+      if (data?.user) open(data.user);
+    }, 1000);
+  });
 </script>
 </body>
 </html>
