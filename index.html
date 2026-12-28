@@ -1,96 +1,449 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="nl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Your little library</title>
-  <meta name="theme-color" content="#7a58b8">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Little Library">
-  <link id="ico" rel="icon" type="image/svg+xml">
-  <link id="aico" rel="apple-touch-icon">
-  <link id="mf" rel="manifest">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jouw kleine bibliotheek</title>
   <style>
-    body{margin:0;padding:18px;padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));background:#f1edf9;color:#2b2438;font:14px/1.4 system-ui,-apple-system,sans-serif}
-    .w{max-width:440px;margin:auto}
-    h1,h3{margin:0;font-family:Georgia,serif;font-weight:500}
-    .c,.b{background:#fff;border:1px solid #d6cceb;border-radius:20px;padding:13px;margin-top:11px}
-    .r{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-    .h{display:none}
-    input,select{width:100%;padding:8px;margin-top:6px;border:1px solid #d6cceb;border-radius:10px;font:inherit;box-sizing:border-box}
-    button{border:1px solid #d6cceb;background:#fff;color:#2b2438;border-radius:999px;padding:6px 11px;font:inherit;cursor:pointer}
-    .p{background:#7a58b8;border-color:#7a58b8;color:#fff;font-weight:600}
-    .b{display:flex;gap:11px}
-    img{width:88px;height:132px;border-radius:11px;object-fit:cover;background:#e7dff6;flex-shrink:0}
-    .bar{height:6px;background:#e7dff6;border-radius:999px;overflow:hidden;margin:5px 0}
-    .bar i{display:block;height:100%;background:#7a58b8}
-    .m{color:#6c647d;font-size:12px}
-    .g{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6c647d;padding:3px 8px}
-    .gf{width:auto;margin:0;padding:6px 11px;border-radius:999px;background:#fff;color:#2b2438}
-    .gf.on{background:#7a58b8;border-color:#7a58b8;color:#fff;font-weight:600}
-    .srch{margin-top:10px;background:#fff;border-radius:999px;padding:8px 13px}
-    .rst{background:#e7dff6;border-color:#d6cceb;color:#2b2438;font-weight:600}
-    .stars{display:inline-flex;gap:1px;margin-top:4px}
-    .st{border:0;background:none;padding:0 1px;font-size:15px;line-height:1;color:#d6cceb}
-    .st.on{color:#7a58b8}
-    .lnk{border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px}
+    :root {
+      --bg: #f6f3ee;
+      --card: #ffffff;
+      --text: #22201e;
+      --muted: #66615a;
+      --border: #dcd6cc;
+      --accent: #6c63b5;
+      --accent-hover: #58509e;
+      --danger: #b4433f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 2rem;
+      font-weight: 600;
+    }
+
+    .stats {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 0.92rem;
+    }
+
+    .toolbar,
+    .filters,
+    .auth-actions,
+    .card-actions,
+    .dialog-actions,
+    .ol-search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .ol-search-row {
+      flex-wrap: nowrap;
+    }
+
+    .toolbar {
+      margin-bottom: 12px;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 0.92rem;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 14px;
+      cursor: pointer;
+    }
+
+    button.p {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.p:hover {
+      background: var(--accent-hover);
+    }
+
+    button.pill-btn {
+      padding: 4px 12px;
+      font-size: 0.84rem;
+      background: transparent;
+    }
+
+    button.pill-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .search-bar {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card);
+      margin: 12px 0 16px;
+    }
+
+    .book-list {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .book-card {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+
+    .cover {
+      width: 76px;
+      height: 112px;
+      border-radius: 8px;
+      background: #e9e3d8;
+      object-fit: cover;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-family: system-ui, sans-serif;
+      font-size: 0.72rem;
+      text-align: center;
+      padding: 4px;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .book-title {
+      margin: 4px 0 2px;
+      font-size: 1.12rem;
+    }
+
+    .book-author {
+      margin: 0 0 6px;
+      color: var(--muted);
+      font-style: italic;
+      font-size: 0.92rem;
+    }
+
+    .stars {
+      color: var(--accent);
+      letter-spacing: 1px;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-family: system-ui, sans-serif;
+      font-size: 0.82rem;
+      margin-bottom: 4px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #e7e2d9;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+    }
+
+    .card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      font-family: system-ui, sans-serif;
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 9px;
+    }
+
+    .review-preview {
+      margin: 8px 0 0;
+      font-family: system-ui, sans-serif;
+      font-size: 0.88rem;
+      color: #4f4b45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .account-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: system-ui, sans-serif;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .link-btn {
+      border: none;
+      background: none;
+      padding: 0;
+      color: var(--accent);
+      text-decoration: underline;
+      font-size: 0.86rem;
+    }
+
+    dialog {
+      border: none;
+      border-radius: 16px;
+      padding: 20px;
+      width: min(92vw, 460px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    dialog form {
+      display: grid;
+      gap: 10px;
+    }
+
+    dialog h3 {
+      margin: 0 0 4px;
+      font-family: Georgia, serif;
+    }
+
+    dialog label {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    dialog input[type="text"],
+    dialog input[type="email"],
+    dialog input[type="password"],
+    dialog input[type="number"],
+    dialog input[type="url"],
+    dialog select,
+    dialog textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    .ol-results {
+      display: grid;
+      gap: 6px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .ol-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      width: 100%;
+      border-radius: 10px;
+      padding: 6px 8px;
+      background: #faf8f4;
+    }
+
+    .ol-item img {
+      width: 32px;
+      height: 46px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #e9e3d8;
+      flex-shrink: 0;
+    }
+
+    .ol-meta {
+      font-size: 0.82rem;
+      line-height: 1.3;
+    }
+
+    .ol-meta strong {
+      display: block;
+      color: var(--text);
+    }
+
+    .ol-meta span {
+      color: var(--muted);
+    }
+
+    .spoiler-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+
+    .dialog-actions {
+      justify-content: flex-end;
+      margin-top: 6px;
+    }
+
+    .privacy-copy p {
+      margin: 0 0 10px;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .hint {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .notice {
+      font-family: system-ui, sans-serif;
+      font-size: 0.84rem;
+      color: var(--accent);
+      margin-left: 4px;
+    }
   </style>
 </head>
 <body>
-<div class="w">
-  <form id="auth" class="c">
-    <h1>Your little library</h1>
-    <input id="em" type="email" required placeholder="E-mail">
-    <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
-    <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
-    <p class="m" style="text-align:center;margin:10px 0 0;display:flex;gap:14px;justify-content:center">
-      <button type="button" id="forgot" class="lnk">Wachtwoord vergeten?</button>
-      <button type="button" class="lnk" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
-    </p>
-  </form>
-  <main id="app" class="h">
-    <div class="r">
-      <div>
-        <h1>Your little library</h1>
-        <div id="st" class="m"></div>
+  <div class="wrap">
+    <header>
+      <h1>Jouw kleine bibliotheek</h1>
+      <p class="stats" id="statsLine">0 gelezen · 0 bezig · 0 nog te lezen</p>
+    </header>
+
+    <section class="account-row">
+      <div class="auth-actions">
+        <button type="button" id="openAuthBtn">Inloggen / Registreren</button>
+        <button type="button" class="link-btn" id="forgotPwBtn">Wachtwoord vergeten?</button>
+        <button type="button" class="link-btn" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
+        <button type="button" class="link-btn" id="openCloudBtn">Cloudkoppeling</button>
+        <span id="userLabel" class="hidden"></span>
       </div>
-      <div class="r">
-        <button id="inst" type="button" class="rst h">Installeer app</button>
-        <button id="tog" class="p">+ Add a book</button>
-      </div>
+      <span id="saveNotice" class="notice"></span>
+    </section>
+
+    <div class="toolbar">
+      <button type="button" id="installBtn" class="hidden">Installeer app</button>
+      <button type="button" class="p" id="openAddBtn">+ Boek toevoegen</button>
+      <button type="button" id="exportBtn">Exporteren</button>
+      <button type="button" id="importBtn">Importeren</button>
+      <input type="file" id="importFile" accept="application/json" class="hidden" />
+      <button type="button" id="logoutBtn" class="hidden">Uitloggen</button>
     </div>
-    <div class="r m" style="margin-top:9px">
-      <span id="who"></span>
-      <span class="r">
-        <button id="exp" type="button">Export</button>
-        <button id="imp" type="button">Import</button>
-        <input id="fl" type="file" accept=".json" class="h">
-        <button id="out" type="button">Uit</button>
-      </span>
-    </div>
-    <form id="add" class="c h">
-      <div class="r" style="flex-wrap:nowrap">
-        <input id="q" placeholder="Zoek titel..." style="margin:0">
-        <button id="fnd" type="button">Zoek</button>
+
+    <input
+      type="search"
+      id="searchInput"
+      class="search-bar"
+      placeholder="Zoek in je lijst op titel of auteur..."
+    />
+
+    <main id="bookList" class="book-list"></main>
+
+    <nav class="filters" id="filterBar" aria-label="Filter op leesstatus"></nav>
+  </div>
+
+  <!-- Boek toevoegen met Open Library-zoekfunctie -->
+  <dialog id="addBookDialog">
+    <form id="addBookForm">
+      <h3>Boek toevoegen</h3>
+
+      <label for="olQueryInput">Zoek via Open Library (titel, auteur of ISBN)</label>
+      <div class="ol-search-row">
+        <input type="text" id="olQueryInput" placeholder="Bijv. Laurie Gilmore" />
+        <button type="button" id="olSearchBtn">Zoek</button>
       </div>
-      <input id="ti" required placeholder="Titel">
-      <input id="au" required placeholder="Auteur">
-      <div class="r" style="flex-wrap:nowrap">
-        <input id="pg" type="number" min="0" value="0" placeholder="Pagina">
-        <input id="tt" type="number" min="1" value="250" placeholder="Totaal">
-      </div>
-      <div class="r" style="flex-wrap:nowrap">
-        <select id="ss">
-          <option value="reading">Reading now</option>
-          <option value="want">Want to read</option>
-          <option value="finished">Finished</option>
-        </select>
-        <input id="gn" placeholder="Genre (ROMANCE)">
-      </div>
-      <select id="rt" aria-label="Sterbeoordeling">
+      <div id="olResults" class="ol-results hidden"></div>
+
+      <label for="bookTitleInput">Titel</label>
+      <input type="text" id="bookTitleInput" required />
+
+      <label for="bookAuthorInput">Auteur</label>
+      <input type="text" id="bookAuthorInput" required />
+
+      <label for="bookGenreInput">Genre</label>
+      <input type="text" id="bookGenreInput" value="ROMANTIEK" />
+
+      <label for="bookCoverInput">Omslag-URL (optioneel)</label>
+      <input type="url" id="bookCoverInput" placeholder="https://..." />
+
+      <label for="bookStatusInput">Status</label>
+      <select id="bookStatusInput">
+        <option value="Aan het lezen">Aan het lezen</option>
+        <option value="Nog te lezen">Nog te lezen</option>
+        <option value="Gelezen">Gelezen</option>
+      </select>
+
+      <label for="bookPageInput">Huidige pagina</label>
+      <input type="number" id="bookPageInput" min="0" value="0" />
+
+      <label for="bookTotalInput">Totaal aantal pagina's</label>
+      <input type="number" id="bookTotalInput" min="1" value="250" />
+
+      <label for="bookRatingInput">Beoordeling</label>
+      <select id="bookRatingInput">
         <option value="0">Geen beoordeling</option>
         <option value="1">1 ster</option>
         <option value="2">2 sterren</option>
@@ -98,345 +451,730 @@
         <option value="4">4 sterren</option>
         <option value="5">5 sterren</option>
       </select>
-      <input id="cv" placeholder="Cover URL">
-      <button class="p" style="width:100%;margin-top:7px">Opslaan</button>
+
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('addBookDialog').close()">Annuleren</button>
+        <button type="submit" class="p">Opslaan</button>
+      </div>
     </form>
-    <input id="lq" type="search" class="srch" placeholder="Zoek in je lijst op titel of auteur..." aria-label="Zoek in je boekenlijst">
-    <div id="ls"></div>
-    <div id="ft" class="r" style="justify-content:flex-start;margin-top:12px"></div>
-    <p class="m" style="text-align:center;margin:16px 0 0">
-      <button type="button" class="lnk" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
-    </p>
-  </main>
-</div>
-<dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
-  <h3 style="margin:0 0 8px;font-family:Georgia,serif;font-weight:500;font-size:20px">Privacyverklaring</h3>
-  <p><strong>Beheerder:</strong> Marije Kruyswijk, bereikbaar via <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>.</p>
-  <p><strong>Welke gegevens:</strong> Bij het aanmaken van een account slaan wij je e-mailadres, een versleuteld wachtwoord (via Supabase Auth) en je eigen boekenlijst (titels, auteurs, genres, status, pagina’s, favorieten, beoordelingen en cover-URL’s) op.</p>
-  <p><strong>Waarom en grondslag:</strong> Uitsluitend om je account te beveiligen en jouw persoonlijke boekenlijst op meerdere apparaten te bewaren (uitvoering van de dienst). Er worden geen advertentie- of analysetrackers gebruikt; alleen functionele browseropslag voor je inlogsessie.</p>
-  <p><strong>Externe diensten:</strong> Accounts en boekenlijsten worden opgeslagen bij Supabase (in de gekozen projectregio). De website zelf draait via GitHub Pages of Vercel. Alleen wanneer je zelf op <em>Zoek</em> klikt, wordt je zoekterm naar Open Library gestuurd om boekgegevens en omslagen op te halen.</p>
-  <p><strong>Bewaartermijn:</strong> Je gegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist.</p>
-  <p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Export</em>. Wil je je account en alle gegevens laten verwijderen of een vraag stellen, mail dan naar <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
-  <button type="button" class="p" onclick="document.getElementById('priv').close()" style="width:100%;margin-top:8px">Sluiten</button>
-</dialog>
-<script>
-  const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7a58b8"/><rect x="116" y="108" width="64" height="296" rx="14" fill="#f1edf9"/><rect x="196" y="136" width="64" height="268" rx="14" fill="#e7dff6"/><rect x="276" y="120" width="64" height="284" rx="14" fill="#fff" transform="rotate(-8 308 262)"/></svg>';
-  const iconUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
-  ico.href = iconUrl;
-  aico.href = iconUrl;
-  mf.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-    name: "Your little library",
-    short_name: "Little Library",
-    start_url: location.href.split("#")[0],
-    display: "standalone",
-    background_color: "#f1edf9",
-    theme_color: "#7a58b8",
-    icons: [{src: iconUrl, sizes: "any", type: "image/svg+xml", purpose: "any maskable"}]
-  }));
+  </dialog>
 
-  const SB_URL = "https://" + "zignmepjtoltvejefcxt" + ".supabase.co";
-  const KEY = "sb_publishable_WcUGyFj60T9Ld75DrxgHag_d6aKfwJ6";
-  const OPENLIB_BASE = "https://openlibrary.org";
-  const COVERS_BASE = "https://covers.openlibrary.org";
-  const hasCloud = !SB_URL.startsWith("PLAK_") && !KEY.startsWith("PLAK_") && window.supabase;
-  const sb = hasCloud ? window.supabase.createClient(SB_URL, KEY) : null;
+  <!-- Inloggen / Registreren -->
+  <dialog id="authDialog">
+    <form id="authForm">
+      <h3>Inloggen / Registreren</h3>
 
-  const L = {all:"All books",reading:"Reading now",finished:"Finished",want:"Want to read",fav:"Favourites"};
-  const SORTS = {recent:"Nieuwste",rating:"Beoordeling (hoog–laag)",pct:"Voortgang (%)",title:"Titel (A–Z)",author:"Auteur (A–Z)"};
-  const E = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const normG = g => (String(g || "").trim() || "FICTION").toUpperCase();
-  const normR = r => Math.max(0, Math.min(5, Math.round(Number(r) || 0)));
-  const pctOf = b => Math.min(100, Math.round(b.page / Math.max(1, b.total) * 100));
-  let user, books = [], flt = "all", gflt = "", qflt = "", sflt = "recent", deferredPrompt = null;
+      <label for="authEmail">E-mailadres</label>
+      <input type="email" id="authEmail" required />
 
-  window.addEventListener("beforeinstallprompt", e => {
-    e.preventDefault();
-    deferredPrompt = e;
-    inst.classList.remove("h");
-  });
-  inst.onclick = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    inst.classList.add("h");
-  };
-  window.addEventListener("appinstalled", () => inst.classList.add("h"));
+      <label for="authPassword">Wachtwoord</label>
+      <input type="password" id="authPassword" required />
 
-  const save = async () => {
-    if (sb) {
-      const {error} = await sb.from("libraries").upsert({user_id:user.id,books});
-      if (error) return alert("Opslaan mislukt: " + error.message);
-    } else {
-      localStorage.setItem("lib_books_" + user.email, JSON.stringify(books));
+      <p id="authFeedback" class="hint"></p>
+
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('authDialog').close()">Annuleren</button>
+        <button type="button" id="registerBtn">Registreren</button>
+        <button type="submit" class="p">Doorgaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cloudkoppeling invullen zonder in de code te hoeven zoeken -->
+  <dialog id="cloudDialog">
+    <form id="cloudForm">
+      <h3>Cloudkoppeling (Supabase)</h3>
+      <p class="hint">Vul hier eenmalig de gegevens uit je Supabase-dashboard in. Ze worden alleen in deze browser bewaard.</p>
+
+      <label for="cfgUrl">Projectadres (Project URL)</label>
+      <input type="url" id="cfgUrl" placeholder="https://jouwprojectcode.supabase.co" />
+
+      <label for="cfgKey">Publieke sleutel (Publishable of anon key)</label>
+      <input type="text" id="cfgKey" placeholder="sb_publishable_..." />
+
+      <label for="cfgTable">Tabelnaam</label>
+      <input type="text" id="cfgTable" value="books" />
+
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('cloudDialog').close()">Annuleren</button>
+        <button type="submit" class="p">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Privacyverklaring -->
+  <dialog id="priv">
+    <div class="privacy-copy">
+      <h3>Privacyverklaring</h3>
+      <p><strong>Beheerder:</strong> Marije Kruyswijk, bereikbaar via Kruyswijkmarije@gmail.com.</p>
+      <p><strong>Welke gegevens:</strong> Bij het aanmaken van een account slaan wij je e-mailadres, een versleuteld wachtwoord (via Supabase Auth) en je eigen boekenlijst (titels, auteurs, genres, status, pagina's, favorieten, beoordelingen, reviews en omslag-URL's) op.</p>
+      <p><strong>Waarom en grondslag:</strong> Uitsluitend om je account te beveiligen en jouw persoonlijke boekenlijst op meerdere apparaten te bewaren (uitvoering van de dienst). Er worden geen advertentie- of analysetrackers gebruikt; alleen functionele browseropslag voor je inlogsessie.</p>
+      <p><strong>Externe diensten:</strong> Accounts en boekenlijsten worden opgeslagen bij Supabase (in de gekozen projectregio). De website zelf draait via GitHub Pages of Vercel. Alleen wanneer je zelf op <em>Zoek</em> klikt, wordt je zoekterm naar Open Library gestuurd om boekgegevens en omslagen op te halen.</p>
+      <p><strong>Bewaartermijn:</strong> Je gegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist.</p>
+      <p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Exporteren</em>. Wil je je account en alle gegevens laten verwijderen of een vraag stellen, mail dan naar Kruyswijkmarije@gmail.com. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
+    </div>
+    <button type="button" class="p" onclick="document.getElementById('priv').close()" style="width:100%;margin-top:8px">Sluiten</button>
+  </dialog>
+
+  <!-- Review-venster -->
+  <dialog id="reviewDialog">
+    <form id="reviewForm">
+      <h3 id="reviewBookTitle">Review</h3>
+
+      <label for="reviewRating">Sterren</label>
+      <select id="reviewRating">
+        <option value="0">Geen beoordeling</option>
+        <option value="1">1 ster</option>
+        <option value="2">2 sterren</option>
+        <option value="3">3 sterren</option>
+        <option value="4">4 sterren</option>
+        <option value="5">5 sterren</option>
+      </select>
+
+      <label for="reviewText">Jouw review</label>
+      <textarea id="reviewText" rows="5" placeholder="Wat vond je van dit boek?"></textarea>
+
+      <label class="spoiler-row">
+        <input type="checkbox" id="reviewSpoiler" />
+        Bevat spoilers
+      </label>
+
+      <div class="dialog-actions">
+        <button type="button" id="cancelReview">Annuleren</button>
+        <button type="submit" class="p">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const STORAGE_KEY = "your_little_library_books_v1";
+    const SESSION_KEY = "your_little_library_supabase_session_v1";
+    const CONFIG_KEY = "your_little_library_supabase_config_v1";
+
+    const STATUS_MAP = {
+      "Reading now": "Aan het lezen",
+      "Want to read": "Nog te lezen",
+      "Finished": "Gelezen",
+      "Aan het lezen": "Aan het lezen",
+      "Nog te lezen": "Nog te lezen",
+      "Gelezen": "Gelezen"
+    };
+
+    const DEFAULT_BOOKS = [
+      {
+        id: "cinnamon-bun",
+        title: "De Cinnamon Bun Boekhandel",
+        author: "Laurie Gilmore",
+        genre: "ROMANTIEK",
+        status: "Aan het lezen",
+        page: 0,
+        totalPages: 300,
+        rating: 0,
+        favorite: false,
+        coverUrl: "",
+        review: "",
+        reviewHasSpoiler: false,
+        reviewUpdatedAt: null
+      },
+      {
+        id: "pumpkin-spice",
+        title: "Het Pumpkin Spice Café",
+        author: "Laurie Gilmore",
+        genre: "ROMANTIEK",
+        status: "Gelezen",
+        page: 268,
+        totalPages: 268,
+        rating: 5,
+        favorite: true,
+        coverUrl: "",
+        review: "",
+        reviewHasSpoiler: false,
+        reviewUpdatedAt: null
+      }
+    ];
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CONFIG_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          url: String(parsed.url || "").trim().replace(/\/+$/, ""),
+          key: String(parsed.key || "").trim(),
+          table: String(parsed.table || "books").trim() || "books"
+        };
+      } catch {
+        return { url: "", key: "", table: "books" };
+      }
     }
-    draw();
-  };
 
-  const open = async u => {
-    user = u;
-    if (sb) {
-      const {data, error} = await sb.from("libraries").select("books").eq("user_id", u.id).maybeSingle();
-      if (error) alert("Laden mislukt: " + error.message);
-      books = Array.isArray(data?.books) ? data.books : [];
-    } else {
-      books = JSON.parse(localStorage.getItem("lib_books_" + u.email) || "[]");
+    function normalizeBook(book) {
+      return {
+        id: book.id || String(Date.now()) + Math.random().toString(16).slice(2),
+        title: book.title || "Onbekende titel",
+        author: book.author || "Onbekende auteur",
+        genre: book.genre || "ROMANTIEK",
+        status: STATUS_MAP[book.status] || "Nog te lezen",
+        page: Number(book.page ?? 0),
+        totalPages: Math.max(1, Number(book.totalPages ?? book.total_pages ?? 250)),
+        rating: Number(book.rating ?? 0),
+        favorite: Boolean(book.favorite),
+        coverUrl: book.coverUrl || book.cover_url || "",
+        review: book.review ?? "",
+        reviewHasSpoiler: Boolean(book.reviewHasSpoiler ?? book.review_has_spoiler),
+        reviewUpdatedAt: book.reviewUpdatedAt ?? book.review_updated_at ?? null
+      };
     }
-    who.textContent = u.email + (sb ? " (cloud)" : " (lokaal)");
-    auth.classList.add("h");
-    app.classList.remove("h");
-    draw();
-  };
 
-  auth.onsubmit = async e => {
-    e.preventDefault();
-    const email = em.value.trim().toLowerCase(), password = pw.value;
-    if (sb) {
-      let {data, error} = await sb.auth.signInWithPassword({email, password});
-      if (error) ({data, error} = await sb.auth.signUp({email, password}));
-      if (error) return alert(error.message);
-      if (!data.session) return alert("Bevestig eerst je e-mail.");
-      open(data.user);
-      return;
+    function loadBooks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return DEFAULT_BOOKS.map(normalizeBook);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.map(normalizeBook) : DEFAULT_BOOKS.map(normalizeBook);
+      } catch {
+        return DEFAULT_BOOKS.map(normalizeBook);
+      }
     }
-    const db = JSON.parse(localStorage.getItem("lib_users") || "{}");
-    if (db[email] && db[email] !== password) return alert("Verkeerd wachtwoord.");
-    db[email] = password;
-    localStorage.setItem("lib_users", JSON.stringify(db));
-    localStorage.setItem("lib_session", email);
-    open({id: email, email});
-  };
 
-  forgot.onclick = async () => {
-    const email = em.value.trim().toLowerCase();
-    if (!email) return alert("Vul eerst je e-mailadres in.");
-    if (!sb) return alert("Wachtwoord herstellen werkt alleen met Supabase (cloud).");
-    const {error} = await sb.auth.resetPasswordForEmail(email, {
-      redirectTo: location.href.split("#")[0].split("?")[0]
-    });
-    alert(error ? error.message : "Herstelmail verstuurd. Controleer je inbox (en spam).");
-  };
-
-  if (sb) {
-    sb.auth.onAuthStateChange(async event => {
-      if (event !== "PASSWORD_RECOVERY") return;
-      const nieuw = prompt("Kies een nieuw wachtwoord (minimaal 6 tekens):");
-      if (!nieuw) return;
-      const {error} = await sb.auth.updateUser({password: nieuw});
-      alert(error ? error.message : "Wachtwoord bijgewerkt.");
-    });
-  }
-
-  out.onclick = async () => {
-    if (sb) await sb.auth.signOut();
-    localStorage.removeItem("lib_session");
-    location.reload();
-  };
-
-  tog.onclick = () => add.classList.toggle("h");
-  lq.oninput = () => { qflt = lq.value.trim().toLowerCase(); draw(); };
-
-  fnd.onclick = async () => {
-    const d = (await (await fetch(`${OPENLIB_BASE}/search.json?q=${encodeURIComponent(q.value)}&limit=1`)).json()).docs?.[0];
-    if (!d) return alert("Niet gevonden.");
-    ti.value = d.title || "";
-    au.value = d.author_name?.[0] || "";
-    if (d.number_of_pages_median) tt.value = d.number_of_pages_median;
-    if (d.subject?.[0]) gn.value = String(d.subject[0]).slice(0, 18).toUpperCase();
-    cv.value = d.cover_i ? `${COVERS_BASE}/b/id/${d.cover_i}-L.jpg` : "";
-  };
-
-  add.onsubmit = e => {
-    e.preventDefault();
-    books.unshift({
-      id: Date.now(),
-      title: ti.value.trim(),
-      author: au.value.trim(),
-      page: +pg.value || 0,
-      total: Math.max(1, +tt.value || 1),
-      status: ss.value,
-      genre: normG(gn.value),
-      rating: normR(rt.value),
-      fav: false,
-      cover: cv.value.trim()
-    });
-    add.reset();
-    add.classList.add("h");
-    save();
-  };
-
-  exp.onclick = () => {
-    const href = window.URL.createObjectURL(new Blob([JSON.stringify(books, null, 2)], {type:"application/json"}));
-    Object.assign(document.createElement("a"), {href, download:"library.json"}).click();
-    window.URL.revokeObjectURL(href);
-  };
-
-  imp.onclick = () => fl.click();
-  fl.onchange = async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const d = JSON.parse(await file.text());
-    if (Array.isArray(d)) { books = d; save(); }
-  };
-
-  function draw() {
-    const genres = [...new Set(books.map(b => normG(b.genre)))].sort();
-    if (gflt && !genres.includes(gflt)) gflt = "";
-    const matchQ = b => !qflt || `${b.title} ${b.author}`.toLowerCase().includes(qflt);
-    const byGenre = books.filter(b => (!gflt || normG(b.genre) == gflt) && matchQ(b));
-    const cnt = k => k == "all" ? byGenre.length : k == "fav" ? byGenre.filter(b => b.fav).length : byGenre.filter(b => b.status == k).length;
-    st.textContent = `${cnt("finished")} finished · ${cnt("reading")} in progress · ${cnt("want")} waiting for you`;
-    const shown = byGenre.filter(b => flt == "all" || (flt == "fav" ? b.fav : b.status == flt)).slice();
-    if (sflt == "rating") shown.sort((a, b) => normR(b.rating) - normR(a.rating));
-    if (sflt == "pct") shown.sort((a, b) => pctOf(b) - pctOf(a));
-    if (sflt == "title") shown.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "nl"));
-    if (sflt == "author") shown.sort((a, b) => String(a.author || "").localeCompare(String(b.author || ""), "nl"));
-    ls.innerHTML = shown.map(b => {
-      const p = pctOf(b), r = normR(b.rating);
-      const stars = `<div class="stars" aria-label="Beoordeling ${r} van 5">${[1,2,3,4,5].map(n => `<button type="button" class="st${n<=r?" on":""}" data-r="${b.id}:${n}" title="${n} sterren">${n<=r?"★":"☆"}</button>`).join("")}</div>`;
-      return `<article class="b"><img src="${E(b.cover)}" data-c="${b.id}" title="Cover-URL wijzigen" style="cursor:pointer" onerror="this.removeAttribute('src')">
-<div style="flex:1;min-width:0"><div class="r"><button data-s="${b.id}">${L[b.status]}</button><button data-v="${b.id}">${b.fav?"♥":"♡"}</button></div><h3 style="margin-top:5px">${E(b.title)}</h3><div class="m">by ${E(b.author)}</div>${stars}<div class="r m" style="margin-top:6px"><button data-p="${b.id}">Page ${b.page} of ${b.total}</button><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="r"><button type="button" class="g" title="Genre wijzigen" data-g="${b.id}">${E(normG(b.genre))}</button><button class="m" data-d="${b.id}">Remove</button></div></div></article>`;
-    }).join("") || `<p class="m">Nog geen boeken.</p>`;
-    const matched = books.filter(matchQ);
-    const gCounts = Object.fromEntries(genres.map(g => [g, matched.filter(b => normG(b.genre) == g).length]));
-    const gSelect = `<select id="gf" class="gf${gflt?" on":""}" aria-label="Filter op genre"><option value="">All genres (${matched.length})</option>${genres.map(g => `<option value="${E(g)}"${gflt==g?" selected":""}>${E(g)} (${gCounts[g]})</option>`).join("")}</select>`;
-    const sSelect = `<select id="sf" class="gf${sflt!="recent"?" on":""}" aria-label="Sorteer boeken">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}"${sflt==k?" selected":""}>Sorteer: ${t}</option>`).join("")}</select>`;
-    const hasFilter = flt != "all" || gflt || qflt || sflt != "recent";
-    const resetBtn = hasFilter ? `<button type="button" class="rst" data-rst="1">Filters wissen</button>` : "";
-    ft.innerHTML = Object.entries(L).map(([k, t]) => `<button class="${flt==k?"p":""}" data-f="${k}">${t} (${cnt(k)})</button>`).join("") + gSelect + sSelect + resetBtn;
-  }
-
-  document.onchange = e => {
-    if (e.target.id == "gf") { gflt = e.target.value; draw(); }
-    if (e.target.id == "sf") { sflt = e.target.value; draw(); }
-  };
-
-  document.onclick = e => {
-    const d = e.target.dataset;
-    if (d.rst) { flt = "all"; gflt = ""; qflt = ""; sflt = "recent"; lq.value = ""; draw(); return; }
-    if (d.f) { flt = d.f; draw(); }
-    if (d.r) {
-      const [id, val] = d.r.split(":");
-      const rb = books.find(x => x.id == id);
-      if (rb) { rb.rating = normR(rb.rating) == +val ? 0 : +val; save(); }
-      return;
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
     }
-    const b = books.find(x => x.id == (d.s || d.v || d.p || d.g || d.c || d.d));
-    if (!b) return;
-    if (d.s) b.status = ["reading","finished","want"][(["reading","finished","want"].indexOf(b.status)+1)%3];
-    if (d.v) b.fav = !b.fav;
-    if (d.p) { const n = prompt("Pagina:", b.page); if (n !== null) b.page = Math.max(0, Math.min(b.total, +n || 0)); }
-    if (d.g) { const g = prompt("Genre:", normG(b.genre)); if (g !== null) b.genre = normG(g); }
-    if (d.c) { const c = prompt("Cover URL:", b.cover || ""); if (c !== null) b.cover = c.trim(); }
-    if (d.d) books = books.filter(x => x !== b);
-    save();
-  };
 
-  if (sb) {
-    sb.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        openNewPasswordDialog();
-      } else if (session?.user && !pwDialog.open) {
-        open(session.user);
+    let cloudConfig = loadCloudConfig();
+    let books = loadBooks();
+    let session = loadSession();
+    let activeFilter = "Alle boeken";
+    let activeReviewBookId = null;
+
+    const bookListEl = document.getElementById("bookList");
+    const statsLineEl = document.getElementById("statsLine");
+    const filterBarEl = document.getElementById("filterBar");
+    const searchInputEl = document.getElementById("searchInput");
+    const saveNoticeEl = document.getElementById("saveNotice");
+    const openAuthBtn = document.getElementById("openAuthBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userLabel = document.getElementById("userLabel");
+    const authFeedback = document.getElementById("authFeedback");
+
+    const addBookDialog = document.getElementById("addBookDialog");
+    const addBookForm = document.getElementById("addBookForm");
+    const olQueryInput = document.getElementById("olQueryInput");
+    const olSearchBtn = document.getElementById("olSearchBtn");
+    const olResultsEl = document.getElementById("olResults");
+
+    const authDialog = document.getElementById("authDialog");
+    const cloudDialog = document.getElementById("cloudDialog");
+    const reviewDialog = document.getElementById("reviewDialog");
+    const reviewForm = document.getElementById("reviewForm");
+    const reviewBookTitle = document.getElementById("reviewBookTitle");
+    const reviewRating = document.getElementById("reviewRating");
+    const reviewText = document.getElementById("reviewText");
+    const reviewSpoiler = document.getElementById("reviewSpoiler");
+
+    function hasSupabaseConfig() {
+      return Boolean(cloudConfig.url && cloudConfig.key);
+    }
+
+    function supabaseHeaders(extra = {}) {
+      const headers = {
+        apikey: cloudConfig.key,
+        "Content-Type": "application/json",
+        ...extra
+      };
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+      return headers;
+    }
+
+    function updateAuthUI() {
+      if (session?.user?.email) {
+        openAuthBtn.classList.add("hidden");
+        logoutBtn.classList.remove("hidden");
+        userLabel.textContent = session.user.email;
+        userLabel.classList.remove("hidden");
+      } else {
+        openAuthBtn.classList.remove("hidden");
+        logoutBtn.classList.add("hidden");
+        userLabel.textContent = "";
+        userLabel.classList.add("hidden");
+      }
+    }
+
+    async function pullFromSupabase() {
+      if (!hasSupabaseConfig() || !session?.user?.id) return;
+      try {
+        const res = await fetch(
+          `${cloudConfig.url}/rest/v1/${encodeURIComponent(cloudConfig.table)}?user_id=eq.${encodeURIComponent(session.user.id)}&select=data`,
+          { headers: supabaseHeaders() }
+        );
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0]?.data && Array.isArray(rows[0].data)) {
+          books = rows[0].data.map(normalizeBook);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+          renderBooks();
+        }
+      } catch {
+        showNotice("Kon cloudlijst niet ophalen");
+      }
+    }
+
+    async function pushToSupabase() {
+      if (!hasSupabaseConfig() || !session?.user?.id) return false;
+      const res = await fetch(`${cloudConfig.url}/rest/v1/${encodeURIComponent(cloudConfig.table)}`, {
+        method: "POST",
+        headers: supabaseHeaders({ Prefer: "resolution=merge-duplicates" }),
+        body: JSON.stringify({
+          user_id: session.user.id,
+          data: books,
+          updated_at: new Date().toISOString()
+        })
+      });
+      return res.ok;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text ?? "");
+      return div.innerHTML;
+    }
+
+    function showNotice(message) {
+      saveNoticeEl.textContent = message;
+      clearTimeout(showNotice._timer);
+      showNotice._timer = setTimeout(() => {
+        saveNoticeEl.textContent = "";
+      }, 2400);
+    }
+
+    async function saveBooks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+      try {
+        const synced = await pushToSupabase();
+        showNotice(synced ? "Opgeslagen in cloud" : "Opgeslagen");
+      } catch {
+        showNotice("Lokaal opgeslagen");
+      }
+    }
+
+    function formatStars(rating) {
+      const filled = Math.max(0, Math.min(5, Number(rating || 0)));
+      return "★".repeat(filled) + "☆".repeat(5 - filled);
+    }
+
+    function renderFilters() {
+      const counts = {
+        "Alle boeken": books.length,
+        "Aan het lezen": books.filter((b) => b.status === "Aan het lezen").length,
+        "Nog te lezen": books.filter((b) => b.status === "Nog te lezen").length,
+        "Gelezen": books.filter((b) => b.status === "Gelezen").length
+      };
+
+      filterBarEl.innerHTML = Object.entries(counts)
+        .map(
+          ([label, count]) => `
+            <button
+              type="button"
+              class="pill-btn ${activeFilter === label ? "active" : ""}"
+              onclick="setFilter('${label}')"
+            >${label} (${count})</button>
+          `
+        )
+        .join("");
+
+      statsLineEl.textContent = `${counts["Gelezen"]} gelezen · ${counts["Aan het lezen"]} bezig · ${counts["Nog te lezen"]} nog te lezen`;
+    }
+
+    function setFilter(filterName) {
+      activeFilter = filterName;
+      renderBooks();
+    }
+
+    function renderBooks() {
+      renderFilters();
+      const query = searchInputEl.value.trim().toLowerCase();
+
+      const visible = books.filter((book) => {
+        const matchesFilter = activeFilter === "Alle boeken" || book.status === activeFilter;
+        const matchesQuery =
+          !query ||
+          book.title.toLowerCase().includes(query) ||
+          book.author.toLowerCase().includes(query);
+        return matchesFilter && matchesQuery;
+      });
+
+      if (!visible.length) {
+        bookListEl.innerHTML = "<p>Geen boeken gevonden.</p>";
+        return;
+      }
+
+      bookListEl.innerHTML = visible
+        .map((book) => {
+          const pct = Math.min(100, Math.round((book.page / book.totalPages) * 100));
+          const hasReview = Boolean(book.review && book.review.trim());
+          const reviewLabel = hasReview ? "Lees review" : "Review";
+          const reviewPreview =
+            book.status === "Gelezen" && hasReview
+              ? `<p class="review-preview">${
+                  book.reviewHasSpoiler
+                    ? "Bevat spoilers — klik op Lees review."
+                    : escapeHtml(book.review)
+                }</p>`
+              : "";
+
+          const coverHtml = book.coverUrl
+            ? `<img class="cover" src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)}" />`
+            : `<div class="cover">${escapeHtml(book.title)}</div>`;
+
+          return `
+            <article class="book-card">
+              ${coverHtml}
+              <div>
+                <div class="card-top">
+                  <span class="tag">${escapeHtml(book.status)}</span>
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    aria-label="Favoriet"
+                    onclick="toggleFavorite('${escapeHtml(book.id)}')"
+                  >${book.favorite ? "♥" : "♡"}</button>
+                </div>
+                <h2 class="book-title">${escapeHtml(book.title)}</h2>
+                <p class="book-author">door ${escapeHtml(book.author)}</p>
+                <div class="stars" aria-label="${book.rating} van 5 sterren">${formatStars(book.rating)}</div>
+                <div class="progress-meta">
+                  <span>Pagina ${book.page} van ${book.totalPages}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${pct}%"></div>
+                </div>
+                <div class="card-bottom">
+                  <span class="tag">${escapeHtml(book.genre)}</span>
+                  <div class="card-actions">
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      onclick="openReviewDialog('${escapeHtml(book.id)}')"
+                    >${reviewLabel}</button>
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      onclick="removeBook('${escapeHtml(book.id)}')"
+                    >Verwijderen</button>
+                  </div>
+                </div>
+                ${reviewPreview}
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    async function searchOpenLibrary() {
+      const q = olQueryInput.value.trim();
+      if (!q) return;
+      olResultsEl.classList.remove("hidden");
+      olResultsEl.innerHTML = "<p class='hint'>Zoeken in Open Library...</p>";
+
+      try {
+        const res = await fetch(
+          `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6&fields=title,author_name,cover_i,number_of_pages_median`
+        );
+        if (!res.ok) throw new Error("Zoekfout");
+        const data = await res.json();
+        const docs = Array.isArray(data.docs) ? data.docs : [];
+
+        if (!docs.length) {
+          olResultsEl.innerHTML = "<p class='hint'>Geen resultaten gevonden.</p>";
+          return;
+        }
+
+        olResultsEl.innerHTML = "";
+        docs.forEach((doc) => {
+          const title = doc.title || "";
+          const author = Array.isArray(doc.author_name) ? doc.author_name[0] || "" : "";
+          const coverUrl = doc.cover_i
+            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+            : "";
+          const pages = Number(doc.number_of_pages_median || 250);
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ol-item";
+          btn.innerHTML = `
+            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" />` : ""}
+            <div class="ol-meta">
+              <strong>${escapeHtml(title)}</strong>
+              <span>${escapeHtml(author || "Onbekende auteur")} · ${pages} pagina's</span>
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            document.getElementById("bookTitleInput").value = title;
+            document.getElementById("bookAuthorInput").value = author;
+            document.getElementById("bookCoverInput").value = coverUrl;
+            document.getElementById("bookTotalInput").value = String(pages);
+            olResultsEl.classList.add("hidden");
+          });
+          olResultsEl.appendChild(btn);
+        });
+      } catch {
+        olResultsEl.innerHTML = "<p class='hint'>Open Library is nu niet bereikbaar.</p>";
+      }
+    }
+
+    olSearchBtn.addEventListener("click", searchOpenLibrary);
+    olQueryInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        searchOpenLibrary();
       }
     });
 
-    sb.auth.getSession().then(({ data }) => {
-      if (window.location.hash.includes("type=recovery")) {
-        openNewPasswordDialog();
-      } else if (data.session?.user) {
-        open(data.session.user);
+    async function toggleFavorite(bookId) {
+      const book = books.find((item) => item.id === bookId);
+      if (!book) return;
+      book.favorite = !book.favorite;
+      await saveBooks();
+      renderBooks();
+    }
+
+    async function removeBook(bookId) {
+      if (!confirm("Weet je zeker dat je dit boek wilt verwijderen?")) return;
+      books = books.filter((item) => item.id !== bookId);
+      await saveBooks();
+      renderBooks();
+    }
+
+    function openReviewDialog(bookId) {
+      const book = books.find((item) => item.id === bookId);
+      if (!book) return;
+      activeReviewBookId = bookId;
+      reviewBookTitle.textContent = book.title;
+      reviewRating.value = String(book.rating ?? 0);
+      reviewText.value = book.review ?? "";
+      reviewSpoiler.checked = Boolean(book.reviewHasSpoiler);
+      reviewDialog.showModal();
+    }
+
+    document.getElementById("cancelReview").addEventListener("click", () => {
+      reviewDialog.close();
+    });
+
+    reviewForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const book = books.find((item) => item.id === activeReviewBookId);
+      if (!book) return;
+      book.rating = Number(reviewRating.value);
+      book.review = reviewText.value.trim();
+      book.reviewHasSpoiler = reviewSpoiler.checked;
+      book.reviewUpdatedAt = new Date().toISOString();
+      await saveBooks();
+      renderBooks();
+      reviewDialog.close();
+    });
+
+    document.getElementById("openAddBtn").addEventListener("click", () => {
+      olResultsEl.classList.add("hidden");
+      olResultsEl.innerHTML = "";
+      addBookDialog.showModal();
+    });
+
+    addBookForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("bookStatusInput").value;
+      const totalPages = Math.max(1, Number(document.getElementById("bookTotalInput").value || 250));
+      const rawPage = Number(document.getElementById("bookPageInput").value || 0);
+      const page = status === "Gelezen" ? totalPages : Math.max(0, Math.min(totalPages, rawPage));
+
+      books.unshift(
+        normalizeBook({
+          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+          title: document.getElementById("bookTitleInput").value.trim(),
+          author: document.getElementById("bookAuthorInput").value.trim(),
+          genre: document.getElementById("bookGenreInput").value.trim() || "ROMANTIEK",
+          coverUrl: document.getElementById("bookCoverInput").value.trim(),
+          status,
+          page,
+          totalPages,
+          rating: Number(document.getElementById("bookRatingInput").value || 0)
+        })
+      );
+
+      addBookForm.reset();
+      document.getElementById("bookGenreInput").value = "ROMANTIEK";
+      document.getElementById("bookPageInput").value = "0";
+      document.getElementById("bookTotalInput").value = "250";
+      await saveBooks();
+      renderBooks();
+      addBookDialog.close();
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(books, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "jouw-kleine-bibliotheek-export.json";
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("importBtn").addEventListener("click", () => {
+      document.getElementById("importFile").click();
+    });
+
+    document.getElementById("importFile").addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const imported = JSON.parse(await file.text());
+        if (Array.isArray(imported)) {
+          books = imported.map(normalizeBook);
+          await saveBooks();
+          renderBooks();
+        }
+      } catch {
+        alert("Dit bestand kon niet worden ingelezen als geldige JSON.");
+      }
+      event.target.value = "";
+    });
+
+    document.getElementById("openCloudBtn").addEventListener("click", () => {
+      document.getElementById("cfgUrl").value = cloudConfig.url;
+      document.getElementById("cfgKey").value = cloudConfig.key;
+      document.getElementById("cfgTable").value = cloudConfig.table;
+      cloudDialog.showModal();
+    });
+
+    document.getElementById("cloudForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      cloudConfig = {
+        url: document.getElementById("cfgUrl").value.trim().replace(/\/+$/, ""),
+        key: document.getElementById("cfgKey").value.trim(),
+        table: document.getElementById("cfgTable").value.trim() || "books"
+      };
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(cloudConfig));
+      cloudDialog.close();
+      showNotice("Cloudkoppeling opgeslagen");
+      if (session?.user?.id) {
+        await pullFromSupabase();
       }
     });
-  } else {
-    const saved = localStorage.getItem("lib_session");
-    if (saved) open({ id: saved, email: saved });
-  }
 
-  const pwDialog = document.getElementById("pwDialog");
-  const pwResetForm = document.getElementById("pwResetForm");
-  const pwNewForm = document.getElementById("pwNewForm");
-  const pwEmail = document.getElementById("pwEmail");
-  const pwResetMsg = document.getElementById("pwResetMsg");
-  const pwNewInput = document.getElementById("pwNewInput");
-  const pwNewConfirm = document.getElementById("pwNewConfirm");
-  const pwNewMsg = document.getElementById("pwNewMsg");
+    async function handleSupabaseAuth(mode) {
+      authFeedback.textContent = "";
+      if (!hasSupabaseConfig()) {
+        authFeedback.textContent = "Klik eerst op Cloudkoppeling op de pagina om je projectadres en publieke sleutel in te vullen.";
+        return;
+      }
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const endpoint = mode === "signup" ? "signup" : "token?grant_type=password";
 
-  function openResetDialog() {
-    pwResetForm.hidden = false;
-    pwNewForm.hidden = true;
-    pwResetMsg.textContent = "";
-    if (!pwDialog.open) pwDialog.showModal();
-  }
-
-  function openNewPasswordDialog() {
-    pwResetForm.hidden = true;
-    pwNewForm.hidden = false;
-    pwNewMsg.textContent = "";
-    pwNewInput.value = "";
-    pwNewConfirm.value = "";
-    if (!pwDialog.open) pwDialog.showModal();
-  }
-
-  document.getElementById("pwResetClose")?.addEventListener("click", () => {
-    pwDialog.close();
-  });
-
-  const forgotTrigger =
-    document.getElementById("forgotBtn") ||
-    [...document.querySelectorAll("button, a")].find(el =>
-      el.textContent.trim().toLowerCase().includes("wachtwoord vergeten")
-    );
-
-  forgotTrigger?.addEventListener("click", e => {
-    e.preventDefault();
-    openResetDialog();
-  });
-
-  pwResetForm.addEventListener("submit", async e => {
-    e.preventDefault();
-    if (!sb) {
-      pwResetMsg.textContent = "Cloudopslag (Supabase) is niet actief.";
-      return;
+      try {
+        const res = await fetch(`${cloudConfig.url}/auth/v1/${endpoint}`, {
+          method: "POST",
+          headers: {
+            apikey: cloudConfig.key,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          authFeedback.textContent = data.msg || data.error_description || "Inloggen mislukt.";
+          return;
+        }
+        if (data.access_token) {
+          session = data;
+          localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+          updateAuthUI();
+          await pullFromSupabase();
+          authDialog.close();
+          showNotice("Ingelogd");
+        } else {
+          authFeedback.textContent = "Account aangemaakt. Controleer eventueel je e-mail ter bevestiging.";
+        }
+      } catch {
+        authFeedback.textContent = "Kan geen verbinding maken met Supabase.";
+      }
     }
-    const email = pwEmail.value.trim();
-    const redirectTo = window.location.origin + window.location.pathname;
-    pwResetMsg.textContent = "Bezig met versturen...";
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
-    pwResetMsg.textContent = error
-      ? `Fout: ${error.message}`
-      : "Herstellink verstuurd. Controleer je inbox en spammap.";
-  });
 
-  pwNewForm.addEventListener("submit", async e => {
-    e.preventDefault();
-    if (!sb) {
-      pwNewMsg.textContent = "Cloudopslag (Supabase) is niet actief.";
-      return;
+    openAuthBtn.addEventListener("click", () => {
+      authFeedback.textContent = "";
+      authDialog.showModal();
+    });
+
+    document.getElementById("authForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      handleSupabaseAuth("login");
+    });
+
+    document.getElementById("registerBtn").addEventListener("click", () => {
+      handleSupabaseAuth("signup");
+    });
+
+    document.getElementById("forgotPwBtn").addEventListener("click", async () => {
+      const email = prompt("Vul je e-mailadres in om een herstellink te ontvangen:");
+      if (!email) return;
+      if (!hasSupabaseConfig()) {
+        showNotice("Vul eerst Cloudkoppeling in");
+        return;
+      }
+      await fetch(`${cloudConfig.url}/auth/v1/recover`, {
+        method: "POST",
+        headers: {
+          apikey: cloudConfig.key,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ email: email.trim() })
+      });
+      showNotice("Herstelmail aangevraagd");
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      if (hasSupabaseConfig() && session?.access_token) {
+        await fetch(`${cloudConfig.url}/auth/v1/logout`, {
+          method: "POST",
+          headers: supabaseHeaders()
+        }).catch(() => {});
+      }
+      session = null;
+      localStorage.removeItem(SESSION_KEY);
+      updateAuthUI();
+      showNotice("Uitgelogd");
+    });
+
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById("installBtn");
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      installBtn.classList.remove("hidden");
+    });
+    installBtn.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add("hidden");
+    });
+
+    searchInputEl.addEventListener("input", renderBooks);
+
+    updateAuthUI();
+    renderBooks();
+    if (session?.user?.id) {
+      pullFromSupabase();
     }
-    const pw1 = pwNewInput.value;
-    const pw2 = pwNewConfirm.value;
-    if (pw1.length < 6) {
-      pwNewMsg.textContent = "Kies een wachtwoord van minimaal 6 tekens.";
-      return;
-    }
-    if (pw1 !== pw2) {
-      pwNewMsg.textContent = "De twee wachtwoorden zijn niet gelijk.";
-      return;
-    }
-    pwNewMsg.textContent = "Bezig met opslaan...";
-    const { data, error } = await sb.auth.updateUser({ password: pw1 });
-    if (error) {
-      pwNewMsg.textContent = `Fout: ${error.message}`;
-      return;
-    }
-    pwNewMsg.textContent = "Wachtwoord opgeslagen. Je bent nu ingelogd.";
-    history.replaceState(null, "", window.location.pathname);
-    setTimeout(() => {
-      pwDialog.close();
-      if (data?.user) open(data.user);
-    }, 1000);
-  });
-</script>
+  </script>
 </body>
 </html>
