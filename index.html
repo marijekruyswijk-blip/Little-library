@@ -131,6 +131,38 @@
       padding: 14px;
     }
 
+    .cover-wrap {
+      width: 76px;
+      height: 112px;
+      position: relative;
+      padding: 0;
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .cover-wrap:hover .cover-edit-badge,
+    .cover-wrap:focus-visible .cover-edit-badge {
+      opacity: 1;
+    }
+
+    .cover-edit-badge {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(34, 32, 30, 0.78);
+      color: #fff;
+      font-family: system-ui, sans-serif;
+      font-size: 0.68rem;
+      text-align: center;
+      padding: 3px 4px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
     .cover {
       width: 76px;
       height: 112px;
@@ -144,6 +176,11 @@
       font-size: 0.72rem;
       text-align: center;
       padding: 4px;
+    }
+
+    img.cover {
+      padding: 0;
+      display: block;
     }
 
     .card-top {
@@ -280,6 +317,7 @@
     dialog input[type="password"],
     dialog input[type="number"],
     dialog input[type="url"],
+    dialog input[type="file"],
     dialog select,
     dialog textarea {
       width: 100%;
@@ -330,6 +368,20 @@
       color: var(--muted);
     }
 
+    .cover-preview-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      background: #faf8f4;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .cover-preview-row .cover {
+      flex-shrink: 0;
+    }
+
     .spoiler-row {
       display: flex;
       align-items: center;
@@ -378,7 +430,6 @@
         <button type="button" id="openAuthBtn">Inloggen / Registreren</button>
         <button type="button" class="link-btn" id="forgotPwBtn">Wachtwoord vergeten?</button>
         <button type="button" class="link-btn" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
-        <button type="button" class="link-btn" id="openCloudBtn">Cloudkoppeling</button>
         <span id="userLabel" class="hidden"></span>
       </div>
       <span id="saveNotice" class="notice"></span>
@@ -459,6 +510,37 @@
     </form>
   </dialog>
 
+  <!-- Omslagfoto aanpassen -->
+  <dialog id="coverDialog">
+    <form id="coverForm">
+      <h3 id="coverBookTitle">Omslag aanpassen</h3>
+
+      <div class="cover-preview-row">
+        <div id="coverPreviewBox"></div>
+        <p class="hint">Zoek een ander omslag via Open Library, plak een directe afbeeldingslink of upload een eigen foto.</p>
+      </div>
+
+      <label for="coverSearchInput">Zoek een ander omslag via Open Library</label>
+      <div class="ol-search-row">
+        <input type="text" id="coverSearchInput" placeholder="Titel, auteur of ISBN" />
+        <button type="button" id="coverSearchBtn">Zoek</button>
+      </div>
+      <div id="coverSearchResults" class="ol-results hidden"></div>
+
+      <label for="coverUrlEdit">Directe afbeeldings-URL</label>
+      <input type="text" id="coverUrlEdit" placeholder="https://..." />
+
+      <label for="coverFileInput">Of kies een foto vanaf je apparaat</label>
+      <input type="file" id="coverFileInput" accept="image/*" />
+
+      <div class="dialog-actions">
+        <button type="button" id="resetCoverBtn">Omslag wissen</button>
+        <button type="button" id="cancelCoverBtn">Annuleren</button>
+        <button type="submit" class="p">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Inloggen / Registreren -->
   <dialog id="authDialog">
     <form id="authForm">
@@ -476,28 +558,6 @@
         <button type="button" onclick="document.getElementById('authDialog').close()">Annuleren</button>
         <button type="button" id="registerBtn">Registreren</button>
         <button type="submit" class="p">Doorgaan</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Cloudkoppeling invullen zonder in de code te hoeven zoeken -->
-  <dialog id="cloudDialog">
-    <form id="cloudForm">
-      <h3>Cloudkoppeling (Supabase)</h3>
-      <p class="hint">Vul hier eenmalig de gegevens uit je Supabase-dashboard in. Ze worden alleen in deze browser bewaard.</p>
-
-      <label for="cfgUrl">Projectadres (Project URL)</label>
-      <input type="url" id="cfgUrl" placeholder="https://jouwprojectcode.supabase.co" />
-
-      <label for="cfgKey">Publieke sleutel (Publishable of anon key)</label>
-      <input type="text" id="cfgKey" placeholder="sb_publishable_..." />
-
-      <label for="cfgTable">Tabelnaam</label>
-      <input type="text" id="cfgTable" value="books" />
-
-      <div class="dialog-actions">
-        <button type="button" onclick="document.getElementById('cloudDialog').close()">Annuleren</button>
-        <button type="submit" class="p">Opslaan</button>
       </div>
     </form>
   </dialog>
@@ -551,6 +611,13 @@
     const SESSION_KEY = "your_little_library_supabase_session_v1";
     const CONFIG_KEY = "your_little_library_supabase_config_v1";
 
+    // Standaard Supabase-instellingen (vul eventueel je publieke sleutel in voor gebruik op nieuwe apparaten)
+    const DEFAULT_CLOUD_CONFIG = {
+      url: "https://zignmepjtoltvejefcxt.supabase.co",
+      key: "",
+      table: "books"
+    };
+
     const STATUS_MAP = {
       "Reading now": "Aan het lezen",
       "Want to read": "Nog te lezen",
@@ -572,6 +639,7 @@
         rating: 0,
         favorite: false,
         coverUrl: "",
+        coverLocked: false,
         review: "",
         reviewHasSpoiler: false,
         reviewUpdatedAt: null
@@ -587,27 +655,56 @@
         rating: 5,
         favorite: true,
         coverUrl: "",
+        coverLocked: false,
         review: "",
         reviewHasSpoiler: false,
         reviewUpdatedAt: null
       }
     ];
 
+    function cleanSupabaseUrl(rawUrl) {
+      return String(rawUrl || "")
+        .trim()
+        .replace(/\/+$/, "")
+        .replace(/\/rest\/v1$/i, "");
+    }
+
+    function normalizeCoverUrl(rawUrl, coverId) {
+      let url = String(rawUrl || "").trim();
+      if (!url && coverId) {
+        url = `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`;
+      }
+      if (url.startsWith("http://")) {
+        url = "https://" + url.slice("http://".length);
+      }
+      return url;
+    }
+
     function loadCloudConfig() {
       try {
         const raw = localStorage.getItem(CONFIG_KEY);
         const parsed = raw ? JSON.parse(raw) : {};
         return {
-          url: String(parsed.url || "").trim().replace(/\/+$/, ""),
-          key: String(parsed.key || "").trim(),
-          table: String(parsed.table || "books").trim() || "books"
+          url: cleanSupabaseUrl(parsed.url || DEFAULT_CLOUD_CONFIG.url),
+          key: String(parsed.key || DEFAULT_CLOUD_CONFIG.key).trim(),
+          table: String(parsed.table || DEFAULT_CLOUD_CONFIG.table).trim() || "books"
         };
       } catch {
-        return { url: "", key: "", table: "books" };
+        return { ...DEFAULT_CLOUD_CONFIG };
       }
     }
 
     function normalizeBook(book) {
+      const rawCover =
+        book.coverUrl ||
+        book.cover_url ||
+        book.cover ||
+        book.image ||
+        book.img ||
+        book.thumbnail ||
+        "";
+      const coverId = book.coverId || book.cover_id || book.cover_i || "";
+
       return {
         id: book.id || String(Date.now()) + Math.random().toString(16).slice(2),
         title: book.title || "Onbekende titel",
@@ -618,7 +715,8 @@
         totalPages: Math.max(1, Number(book.totalPages ?? book.total_pages ?? 250)),
         rating: Number(book.rating ?? 0),
         favorite: Boolean(book.favorite),
-        coverUrl: book.coverUrl || book.cover_url || "",
+        coverUrl: normalizeCoverUrl(rawCover, coverId),
+        coverLocked: Boolean(book.coverLocked ?? book.cover_locked),
         review: book.review ?? "",
         reviewHasSpoiler: Boolean(book.reviewHasSpoiler ?? book.review_has_spoiler),
         reviewUpdatedAt: book.reviewUpdatedAt ?? book.review_updated_at ?? null
@@ -645,11 +743,12 @@
       }
     }
 
-    let cloudConfig = loadCloudConfig();
+    const cloudConfig = loadCloudConfig();
     let books = loadBooks();
     let session = loadSession();
     let activeFilter = "Alle boeken";
     let activeReviewBookId = null;
+    let activeCoverBookId = null;
 
     const bookListEl = document.getElementById("bookList");
     const statsLineEl = document.getElementById("statsLine");
@@ -667,8 +766,17 @@
     const olSearchBtn = document.getElementById("olSearchBtn");
     const olResultsEl = document.getElementById("olResults");
 
+    const coverDialog = document.getElementById("coverDialog");
+    const coverForm = document.getElementById("coverForm");
+    const coverBookTitle = document.getElementById("coverBookTitle");
+    const coverPreviewBox = document.getElementById("coverPreviewBox");
+    const coverSearchInput = document.getElementById("coverSearchInput");
+    const coverSearchBtn = document.getElementById("coverSearchBtn");
+    const coverSearchResults = document.getElementById("coverSearchResults");
+    const coverUrlEdit = document.getElementById("coverUrlEdit");
+    const coverFileInput = document.getElementById("coverFileInput");
+
     const authDialog = document.getElementById("authDialog");
-    const cloudDialog = document.getElementById("cloudDialog");
     const reviewDialog = document.getElementById("reviewDialog");
     const reviewForm = document.getElementById("reviewForm");
     const reviewBookTitle = document.getElementById("reviewBookTitle");
@@ -719,6 +827,7 @@
           books = rows[0].data.map(normalizeBook);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
           renderBooks();
+          fillMissingCovers();
         }
       } catch {
         showNotice("Kon cloudlijst niet ophalen");
@@ -768,6 +877,46 @@
       return "★".repeat(filled) + "☆".repeat(5 - filled);
     }
 
+    async function fetchCoverForBook(book) {
+      const query = `${book.title} ${book.author}`.trim();
+      if (!query) return "";
+      try {
+        const res = await fetch(
+          `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=3&fields=cover_i`
+        );
+        if (!res.ok) return "";
+        const data = await res.json();
+        const match = (data.docs || []).find((doc) => doc.cover_i);
+        return match ? `https://covers.openlibrary.org/b/id/${match.cover_i}-M.jpg` : "";
+      } catch {
+        return "";
+      }
+    }
+
+    let fillingCovers = false;
+    async function fillMissingCovers() {
+      if (fillingCovers) return;
+      fillingCovers = true;
+      let changed = false;
+      try {
+        for (const book of books) {
+          if (!book.coverUrl && !book.coverLocked) {
+            const foundUrl = await fetchCoverForBook(book);
+            if (foundUrl) {
+              book.coverUrl = foundUrl;
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          await saveBooks();
+          renderBooks();
+        }
+      } finally {
+        fillingCovers = false;
+      }
+    }
+
     function renderFilters() {
       const counts = {
         "Alle boeken": books.length,
@@ -794,6 +943,13 @@
     function setFilter(filterName) {
       activeFilter = filterName;
       renderBooks();
+    }
+
+    function handleCoverError(imgEl) {
+      const fallback = document.createElement("div");
+      fallback.className = "cover";
+      fallback.textContent = imgEl.getAttribute("alt") || "Geen omslag";
+      imgEl.replaceWith(fallback);
     }
 
     function renderBooks() {
@@ -829,12 +985,21 @@
               : "";
 
           const coverHtml = book.coverUrl
-            ? `<img class="cover" src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)}" />`
+            ? `<img class="cover" src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="handleCoverError(this)" />`
             : `<div class="cover">${escapeHtml(book.title)}</div>`;
 
           return `
             <article class="book-card">
-              ${coverHtml}
+              <button
+                type="button"
+                class="cover-wrap"
+                title="Klik om het omslag aan te passen"
+                aria-label="Omslag van ${escapeHtml(book.title)} aanpassen"
+                onclick="openCoverDialog('${escapeHtml(book.id)}')"
+              >
+                ${coverHtml}
+                <span class="cover-edit-badge">Foto wijzigen</span>
+              </button>
               <div>
                 <div class="card-top">
                   <span class="tag">${escapeHtml(book.status)}</span>
@@ -861,6 +1026,11 @@
                     <button
                       type="button"
                       class="pill-btn"
+                      onclick="openCoverDialog('${escapeHtml(book.id)}')"
+                    >Foto</button>
+                    <button
+                      type="button"
+                      class="pill-btn"
                       onclick="openReviewDialog('${escapeHtml(book.id)}')"
                     >${reviewLabel}</button>
                     <button
@@ -877,6 +1047,147 @@
         })
         .join("");
     }
+
+    function updateCoverPreview(url, title) {
+      const clean = normalizeCoverUrl(url, "");
+      if (clean) {
+        coverPreviewBox.innerHTML = `<img class="cover" src="${escapeHtml(clean)}" alt="${escapeHtml(title)}" referrerpolicy="no-referrer" onerror="handleCoverError(this)" />`;
+      } else {
+        coverPreviewBox.innerHTML = `<div class="cover">${escapeHtml(title)}</div>`;
+      }
+    }
+
+    function openCoverDialog(bookId) {
+      const book = books.find((item) => item.id === bookId);
+      if (!book) return;
+      activeCoverBookId = bookId;
+      coverBookTitle.textContent = `Omslag: ${book.title}`;
+      coverUrlEdit.value = book.coverUrl || "";
+      coverFileInput.value = "";
+      coverSearchInput.value = `${book.title} ${book.author}`.trim();
+      coverSearchResults.classList.add("hidden");
+      coverSearchResults.innerHTML = "";
+      updateCoverPreview(book.coverUrl, book.title);
+      coverDialog.showModal();
+    }
+
+    coverUrlEdit.addEventListener("input", () => {
+      const book = books.find((item) => item.id === activeCoverBookId);
+      updateCoverPreview(coverUrlEdit.value, book ? book.title : "Omslag");
+    });
+
+    function resizeImageFileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Leesfout"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Afbeelding ongeldig"));
+          img.onload = () => {
+            const maxW = 260;
+            const maxH = 390;
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.82));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    coverFileInput.addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await resizeImageFileToDataUrl(file);
+        coverUrlEdit.value = dataUrl;
+        const book = books.find((item) => item.id === activeCoverBookId);
+        updateCoverPreview(dataUrl, book ? book.title : "Omslag");
+      } catch {
+        alert("Deze foto kon niet worden verwerkt.");
+      }
+    });
+
+    async function searchCoverAlternatives() {
+      const q = coverSearchInput.value.trim();
+      if (!q) return;
+      coverSearchResults.classList.remove("hidden");
+      coverSearchResults.innerHTML = "<p class='hint'>Zoeken in Open Library...</p>";
+
+      try {
+        const res = await fetch(
+          `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8&fields=title,author_name,cover_i,first_publish_year`
+        );
+        if (!res.ok) throw new Error("Zoekfout");
+        const data = await res.json();
+        const docs = (Array.isArray(data.docs) ? data.docs : []).filter((d) => d.cover_i);
+
+        if (!docs.length) {
+          coverSearchResults.innerHTML = "<p class='hint'>Geen omslagen gevonden voor deze zoekterm.</p>";
+          return;
+        }
+
+        coverSearchResults.innerHTML = "";
+        docs.forEach((doc) => {
+          const url = `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`;
+          const author = Array.isArray(doc.author_name) ? doc.author_name[0] || "" : "";
+          const year = doc.first_publish_year ? ` (${doc.first_publish_year})` : "";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ol-item";
+          btn.innerHTML = `
+            <img src="${escapeHtml(url)}" referrerpolicy="no-referrer" alt="" />
+            <div class="ol-meta">
+              <strong>${escapeHtml(doc.title || "")}${escapeHtml(year)}</strong>
+              <span>${escapeHtml(author || "Onbekende auteur")}</span>
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            coverUrlEdit.value = url;
+            const book = books.find((item) => item.id === activeCoverBookId);
+            updateCoverPreview(url, book ? book.title : "Omslag");
+          });
+          coverSearchResults.appendChild(btn);
+        });
+      } catch {
+        coverSearchResults.innerHTML = "<p class='hint'>Open Library is nu niet bereikbaar.</p>";
+      }
+    }
+
+    coverSearchBtn.addEventListener("click", searchCoverAlternatives);
+    coverSearchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        searchCoverAlternatives();
+      }
+    });
+
+    document.getElementById("resetCoverBtn").addEventListener("click", () => {
+      coverUrlEdit.value = "";
+      coverFileInput.value = "";
+      const book = books.find((item) => item.id === activeCoverBookId);
+      updateCoverPreview("", book ? book.title : "Omslag");
+    });
+
+    document.getElementById("cancelCoverBtn").addEventListener("click", () => {
+      coverDialog.close();
+    });
+
+    coverForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const book = books.find((item) => item.id === activeCoverBookId);
+      if (!book) return;
+      book.coverUrl = normalizeCoverUrl(coverUrlEdit.value, "");
+      book.coverLocked = true;
+      await saveBooks();
+      renderBooks();
+      coverDialog.close();
+    });
 
     async function searchOpenLibrary() {
       const q = olQueryInput.value.trim();
@@ -910,7 +1221,7 @@
           btn.type = "button";
           btn.className = "ol-item";
           btn.innerHTML = `
-            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="" />` : ""}
+            ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" referrerpolicy="no-referrer" alt="" />` : ""}
             <div class="ol-meta">
               <strong>${escapeHtml(title)}</strong>
               <span>${escapeHtml(author || "Onbekende auteur")} · ${pages} pagina's</span>
@@ -993,6 +1304,7 @@
       const totalPages = Math.max(1, Number(document.getElementById("bookTotalInput").value || 250));
       const rawPage = Number(document.getElementById("bookPageInput").value || 0);
       const page = status === "Gelezen" ? totalPages : Math.max(0, Math.min(totalPages, rawPage));
+      const enteredCover = document.getElementById("bookCoverInput").value.trim();
 
       books.unshift(
         normalizeBook({
@@ -1000,7 +1312,8 @@
           title: document.getElementById("bookTitleInput").value.trim(),
           author: document.getElementById("bookAuthorInput").value.trim(),
           genre: document.getElementById("bookGenreInput").value.trim() || "ROMANTIEK",
-          coverUrl: document.getElementById("bookCoverInput").value.trim(),
+          coverUrl: enteredCover,
+          coverLocked: Boolean(enteredCover),
           status,
           page,
           totalPages,
@@ -1014,6 +1327,7 @@
       document.getElementById("bookTotalInput").value = "250";
       await saveBooks();
       renderBooks();
+      fillMissingCovers();
       addBookDialog.close();
     });
 
@@ -1040,6 +1354,7 @@
           books = imported.map(normalizeBook);
           await saveBooks();
           renderBooks();
+          fillMissingCovers();
         }
       } catch {
         alert("Dit bestand kon niet worden ingelezen als geldige JSON.");
@@ -1047,32 +1362,10 @@
       event.target.value = "";
     });
 
-    document.getElementById("openCloudBtn").addEventListener("click", () => {
-      document.getElementById("cfgUrl").value = cloudConfig.url;
-      document.getElementById("cfgKey").value = cloudConfig.key;
-      document.getElementById("cfgTable").value = cloudConfig.table;
-      cloudDialog.showModal();
-    });
-
-    document.getElementById("cloudForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      cloudConfig = {
-        url: document.getElementById("cfgUrl").value.trim().replace(/\/+$/, ""),
-        key: document.getElementById("cfgKey").value.trim(),
-        table: document.getElementById("cfgTable").value.trim() || "books"
-      };
-      localStorage.setItem(CONFIG_KEY, JSON.stringify(cloudConfig));
-      cloudDialog.close();
-      showNotice("Cloudkoppeling opgeslagen");
-      if (session?.user?.id) {
-        await pullFromSupabase();
-      }
-    });
-
     async function handleSupabaseAuth(mode) {
       authFeedback.textContent = "";
       if (!hasSupabaseConfig()) {
-        authFeedback.textContent = "Klik eerst op Cloudkoppeling op de pagina om je projectadres en publieke sleutel in te vullen.";
+        authFeedback.textContent = "Vul je publieke Supabase-sleutel in bij DEFAULT_CLOUD_CONFIG bovenin het script.";
         return;
       }
       const email = document.getElementById("authEmail").value.trim();
@@ -1090,7 +1383,8 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          authFeedback.textContent = data.msg || data.error_description || "Inloggen mislukt.";
+          authFeedback.textContent =
+            data.msg || data.error_description || data.message || data.error || "Inloggen mislukt.";
           return;
         }
         if (data.access_token) {
@@ -1126,7 +1420,7 @@
       const email = prompt("Vul je e-mailadres in om een herstellink te ontvangen:");
       if (!email) return;
       if (!hasSupabaseConfig()) {
-        showNotice("Vul eerst Cloudkoppeling in");
+        showNotice("Publieke Supabase-sleutel ontbreekt");
         return;
       }
       await fetch(`${cloudConfig.url}/auth/v1/recover`, {
@@ -1172,6 +1466,7 @@
 
     updateAuthUI();
     renderBooks();
+    fillMissingCovers();
     if (session?.user?.id) {
       pullFromSupabase();
     }
