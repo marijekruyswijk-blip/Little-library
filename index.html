@@ -36,6 +36,7 @@
     .stars{display:inline-flex;gap:1px;margin-top:4px}
     .st{border:0;background:none;padding:0 1px;font-size:15px;line-height:1;color:#d6cceb}
     .st.on{color:#7a58b8}
+    .lnk{border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px}
   </style>
 </head>
 <body>
@@ -45,8 +46,9 @@
     <input id="em" type="email" required placeholder="E-mail">
     <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
     <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
-    <p class="m" style="text-align:center;margin:10px 0 0">
-      <button type="button" onclick="document.getElementById('priv').showModal()" style="border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px">Privacyverklaring</button>
+    <p class="m" style="text-align:center;margin:10px 0 0;display:flex;gap:14px;justify-content:center">
+      <button type="button" id="forgot" class="lnk">Wachtwoord vergeten?</button>
+      <button type="button" class="lnk" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
     </p>
   </form>
   <main id="app" class="h">
@@ -102,6 +104,9 @@
     <input id="lq" type="search" class="srch" placeholder="Zoek in je lijst op titel of auteur..." aria-label="Zoek in je boekenlijst">
     <div id="ls"></div>
     <div id="ft" class="r" style="justify-content:flex-start;margin-top:12px"></div>
+    <p class="m" style="text-align:center;margin:16px 0 0">
+      <button type="button" class="lnk" onclick="document.getElementById('priv').showModal()">Privacyverklaring</button>
+    </p>
   </main>
 </div>
 <dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
@@ -112,10 +117,10 @@
   <p><strong>Externe diensten:</strong> Accounts en boekenlijsten worden opgeslagen bij Supabase (in de gekozen projectregio). De website zelf draait via GitHub Pages of Vercel. Alleen wanneer je zelf op <em>Zoek</em> klikt, wordt je zoekterm naar Open Library gestuurd om boekgegevens en omslagen op te halen.</p>
   <p><strong>Bewaartermijn:</strong> Je gegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist.</p>
   <p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Export</em>. Wil je je account en alle gegevens laten verwijderen of een vraag stellen, mail dan naar <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
-  <button type="button" class="p" onclick="priv.close()" style="width:100%;margin-top:8px">Sluiten</button>
+  <button type="button" class="p" onclick="document.getElementById('priv').close()" style="width:100%;margin-top:8px">Sluiten</button>
 </dialog>
 <script>
-  const iconSvg = '<svg xmlns="http:' + '//www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7a58b8"/><rect x="116" y="108" width="64" height="296" rx="14" fill="#f1edf9"/><rect x="196" y="136" width="64" height="268" rx="14" fill="#e7dff6"/><rect x="276" y="120" width="64" height="284" rx="14" fill="#fff" transform="rotate(-8 308 262)"/></svg>';
+  const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7a58b8"/><rect x="116" y="108" width="64" height="296" rx="14" fill="#f1edf9"/><rect x="196" y="136" width="64" height="268" rx="14" fill="#e7dff6"/><rect x="276" y="120" width="64" height="284" rx="14" fill="#fff" transform="rotate(-8 308 262)"/></svg>';
   const iconUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
   ico.href = iconUrl;
   aico.href = iconUrl;
@@ -131,8 +136,8 @@
 
   const SB_URL = "https://" + "zignmepjtoltvejefcxt" + ".supabase.co";
   const KEY = "sb_publishable_WcUGyFj60T9Ld75DrxgHag_d6aKfwJ6";
-  const OPENLIB_BASE = "https:" + "//openlibrary.org";
-  const COVERS_BASE = "https:" + "//covers.openlibrary.org";
+  const OPENLIB_BASE = "https://openlibrary.org";
+  const COVERS_BASE = "https://covers.openlibrary.org";
   const hasCloud = !SB_URL.startsWith("PLAK_") && !KEY.startsWith("PLAK_") && window.supabase;
   const sb = hasCloud ? window.supabase.createClient(SB_URL, KEY) : null;
 
@@ -201,6 +206,26 @@
     localStorage.setItem("lib_session", email);
     open({id: email, email});
   };
+
+  forgot.onclick = async () => {
+    const email = em.value.trim().toLowerCase();
+    if (!email) return alert("Vul eerst je e-mailadres in.");
+    if (!sb) return alert("Wachtwoord herstellen werkt alleen met Supabase (cloud).");
+    const {error} = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: location.href.split("#")[0].split("?")[0]
+    });
+    alert(error ? error.message : "Herstelmail verstuurd. Controleer je inbox (en spam).");
+  };
+
+  if (sb) {
+    sb.auth.onAuthStateChange(async event => {
+      if (event !== "PASSWORD_RECOVERY") return;
+      const nieuw = prompt("Kies een nieuw wachtwoord (minimaal 6 tekens):");
+      if (!nieuw) return;
+      const {error} = await sb.auth.updateUser({password: nieuw});
+      alert(error ? error.message : "Wachtwoord bijgewerkt.");
+    });
+  }
 
   out.onclick = async () => {
     if (sb) await sb.auth.signOut();
