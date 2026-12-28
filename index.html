@@ -191,6 +191,18 @@
       flex-wrap: wrap;
     }
 
+    .status-select {
+      font-size: 0.75rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      background: #fff;
+      cursor: pointer;
+    }
+
     .book-title {
       margin: 4px 0 2px;
       font-size: 1.12rem;
@@ -213,10 +225,30 @@
     .progress-meta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       color: var(--muted);
       font-family: system-ui, sans-serif;
       font-size: 0.82rem;
       margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .page-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .page-input {
+      width: 66px;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #faf8f4;
+      color: var(--text);
+      font-size: 0.82rem;
+      text-align: center;
     }
 
     .progress-track {
@@ -945,6 +977,38 @@
       renderBooks();
     }
 
+    async function updateBookProgress(bookId, newPageRaw, newTotalRaw) {
+      const book = books.find((item) => item.id === bookId);
+      if (!book) return;
+      const total = Math.max(1, Math.round(Number(newTotalRaw ?? book.totalPages) || 1));
+      const parsedPage = Math.round(Number(newPageRaw));
+      const page = Number.isFinite(parsedPage) ? Math.max(0, Math.min(total, parsedPage)) : book.page;
+
+      book.totalPages = total;
+      book.page = page;
+      if (page >= total) {
+        book.status = "Gelezen";
+      } else if (page > 0 && book.status === "Nog te lezen") {
+        book.status = "Aan het lezen";
+      } else if (page < total && book.status === "Gelezen") {
+        book.status = "Aan het lezen";
+      }
+
+      await saveBooks();
+      renderBooks();
+    }
+
+    async function updateBookStatus(bookId, newStatus) {
+      const book = books.find((item) => item.id === bookId);
+      if (!book || !STATUS_MAP[newStatus]) return;
+      book.status = STATUS_MAP[newStatus];
+      if (book.status === "Gelezen") {
+        book.page = book.totalPages;
+      }
+      await saveBooks();
+      renderBooks();
+    }
+
     function handleCoverError(imgEl) {
       const fallback = document.createElement("div");
       fallback.className = "cover";
@@ -988,6 +1052,13 @@
             ? `<img class="cover" src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="handleCoverError(this)" />`
             : `<div class="cover">${escapeHtml(book.title)}</div>`;
 
+          const statusOptions = ["Aan het lezen", "Nog te lezen", "Gelezen"]
+            .map(
+              (st) =>
+                `<option value="${st}" ${book.status === st ? "selected" : ""}>${st}</option>`
+            )
+            .join("");
+
           return `
             <article class="book-card">
               <button
@@ -1002,7 +1073,11 @@
               </button>
               <div>
                 <div class="card-top">
-                  <span class="tag">${escapeHtml(book.status)}</span>
+                  <select
+                    class="status-select"
+                    aria-label="Status van ${escapeHtml(book.title)}"
+                    onchange="updateBookStatus('${escapeHtml(book.id)}', this.value)"
+                  >${statusOptions}</select>
                   <button
                     type="button"
                     class="pill-btn"
@@ -1014,7 +1089,29 @@
                 <p class="book-author">door ${escapeHtml(book.author)}</p>
                 <div class="stars" aria-label="${book.rating} van 5 sterren">${formatStars(book.rating)}</div>
                 <div class="progress-meta">
-                  <span>Pagina ${book.page} van ${book.totalPages}</span>
+                  <span class="page-inline">
+                    Pagina
+                    <input
+                      type="number"
+                      class="page-input"
+                      min="0"
+                      max="${book.totalPages}"
+                      value="${book.page}"
+                      aria-label="Gelezen pagina's van ${escapeHtml(book.title)}"
+                      onchange="updateBookProgress('${escapeHtml(book.id)}', this.value, ${book.totalPages})"
+                      onkeydown="if (event.key === 'Enter') this.blur()"
+                    />
+                    van
+                    <input
+                      type="number"
+                      class="page-input"
+                      min="1"
+                      value="${book.totalPages}"
+                      aria-label="Totaal aantal pagina's van ${escapeHtml(book.title)}"
+                      onchange="updateBookProgress('${escapeHtml(book.id)}', ${book.page}, this.value)"
+                      onkeydown="if (event.key === 'Enter') this.blur()"
+                    />
+                  </span>
                   <span>${pct}%</span>
                 </div>
                 <div class="progress-track">
