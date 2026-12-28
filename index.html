@@ -45,6 +45,15 @@
     <input id="em" type="email" required placeholder="E-mail">
     <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
     <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
+<div class="w">
+  <form id="auth" class="c">
+    <h1>Your little library</h1>
+    <input id="em" type="email" required placeholder="E-mail">
+    <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
+    <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
+    <p class="m" style="text-align:center;margin:10px 0 0">
+      <button type="button" onclick="priv.showModal()" style="border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px">Privacyverklaring</button>
+    </p>
   </form>
   <main id="app" class="h">
     <div class="r">
@@ -101,6 +110,19 @@
     <div id="ft" class="r" style="justify-content:flex-start;margin-top:12px"></div>
   </main>
 </div>
+<dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
+<dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
+  <h3 style="margin:0 0 8px;font-family:Georgia,serif;font-weight:500;font-size:20px">Privacyverklaring</h3>
+  <p><strong>Beheerder:</strong> Marije Kruyswijk, bereikbaar via <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>.</p>
+  <p><strong>Welke gegevens:</strong> Bij het aanmaken van een account slaan wij je e-mailadres, een versleuteld wachtwoord (via Supabase Auth) en je eigen boekenlijst (titels, auteurs, genres, status, pagina’s, favorieten, beoordelingen en cover-URL’s) op.</p>
+  <p><strong>Waarom en grondslag:</strong> Uitsluitend om je account te beveiligen en jouw persoonlijke boekenlijst op meerdere apparaten te bewaren (uitvoering van de dienst). Er worden geen advertentie- of analysetrackers gebruikt; alleen functionele browseropslag voor je inlogsessie.</p>
+  <p><strong>Externe diensten:</strong> Accounts en boekenlijsten worden opgeslagen bij Supabase (in de gekozen projectregio). De website zelf draait via GitHub Pages of Vercel. Alleen wanneer je zelf op <em>Zoek</em> klikt, wordt je zoekterm naar Open Library gestuurd om boekgegevens en omslagen op te halen.</p>
+  <p><strong>Bewaartermijn:</strong> Je gegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist.</p>
+  <p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Export</em>. Wil je je account en alle gegevens laten verwijderen of een vraag stellen, mail dan naar <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
+  <button type="button" class="p" onclick="priv.close()" style="width:100%;margin-top:8px">Sluiten</button>
+</dialog>
+<script>
+  const SB_URL = "https://" + "zignmepjtoltvejefcxt" + ".supabase.co";
 <script>
   const iconSvg = '<svg xmlns="http:' + '//www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#7a58b8"/><rect x="116" y="108" width="64" height="296" rx="14" fill="#f1edf9"/><rect x="196" y="136" width="64" height="268" rx="14" fill="#e7dff6"/><rect x="276" y="120" width="64" height="284" rx="14" fill="#fff" transform="rotate(-8 308 262)"/></svg>';
   const iconUrl = "data:image/svg+xml;base64," + btoa(iconSvg);
