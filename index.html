@@ -45,14 +45,8 @@
     <input id="em" type="email" required placeholder="E-mail">
     <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
     <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
-<div class="w">
-  <form id="auth" class="c">
-    <h1>Your little library</h1>
-    <input id="em" type="email" required placeholder="E-mail">
-    <input id="pw" type="password" required minlength="6" placeholder="Wachtwoord (min. 6)">
-    <button class="p" style="width:100%;margin-top:9px">Inloggen / Registreren</button>
     <p class="m" style="text-align:center;margin:10px 0 0">
-      <button type="button" onclick="priv.showModal()" style="border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px">Privacyverklaring</button>
+      <button type="button" onclick="document.getElementById('priv').showModal()" style="border:0;background:none;padding:0;text-decoration:underline;color:#6c647d;font-size:12px">Privacyverklaring</button>
     </p>
   </form>
   <main id="app" class="h">
@@ -110,7 +104,6 @@
     <div id="ft" class="r" style="justify-content:flex-start;margin-top:12px"></div>
   </main>
 </div>
-<dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
 <dialog id="priv" style="max-width:420px;width:calc(100% - 28px);border:1px solid #d6cceb;border-radius:20px;padding:18px;background:#fff;color:#2b2438;font:13px/1.5 system-ui,sans-serif">
   <h3 style="margin:0 0 8px;font-family:Georgia,serif;font-weight:500;font-size:20px">Privacyverklaring</h3>
   <p><strong>Beheerder:</strong> Marije Kruyswijk, bereikbaar via <a href="mailto:Kruyswijkmarije@gmail.com">Kruyswijkmarije@gmail.com</a>.</p>
