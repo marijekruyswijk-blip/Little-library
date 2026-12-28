@@ -294,7 +294,8 @@
     ls.innerHTML = shown.map(b => {
       const p = pctOf(b), r = normR(b.rating);
       const stars = `<div class="stars" aria-label="Beoordeling ${r} van 5">${[1,2,3,4,5].map(n => `<button type="button" class="st${n<=r?" on":""}" data-r="${b.id}:${n}" title="${n} sterren">${n<=r?"★":"☆"}</button>`).join("")}</div>`;
-      return `<article class="b"><img src="${E(b.cover)}" onerror="this.removeAttribute('src')"><div style="flex:1;min-width:0"><div class="r"><button data-s="${b.id}">${L[b.status]}</button><button data-v="${b.id}">${b.fav?"♥":"♡"}</button></div><h3 style="margin-top:5px">${E(b.title)}</h3><div class="m">by ${E(b.author)}</div>${stars}<div class="r m" style="margin-top:6px"><button data-p="${b.id}">Page ${b.page} of ${b.total}</button><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="r"><button type="button" class="g" title="Genre wijzigen" data-g="${b.id}">${E(normG(b.genre))}</button><button class="m" data-d="${b.id}">Remove</button></div></div></article>`;
+      return `<article class="b"><img src="${E(b.cover)}" data-c="${b.id}" title="Cover-URL wijzigen" style="cursor:pointer" onerror="this.removeAttribute('src')">
+<div style="flex:1;min-width:0"><div class="r"><button data-s="${b.id}">${L[b.status]}</button><button data-v="${b.id}">${b.fav?"♥":"♡"}</button></div><h3 style="margin-top:5px">${E(b.title)}</h3><div class="m">by ${E(b.author)}</div>${stars}<div class="r m" style="margin-top:6px"><button data-p="${b.id}">Page ${b.page} of ${b.total}</button><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="r"><button type="button" class="g" title="Genre wijzigen" data-g="${b.id}">${E(normG(b.genre))}</button><button class="m" data-d="${b.id}">Remove</button></div></div></article>`;
     }).join("") || `<p class="m">Nog geen boeken.</p>`;
     const matched = books.filter(matchQ);
     const gCounts = Object.fromEntries(genres.map(g => [g, matched.filter(b => normG(b.genre) == g).length]));
@@ -320,12 +321,13 @@
       if (rb) { rb.rating = normR(rb.rating) == +val ? 0 : +val; save(); }
       return;
     }
-    const b = books.find(x => x.id == (d.s || d.v || d.p || d.g || d.d));
+    const b = books.find(x => x.id == (d.s || d.v || d.p || d.g || d.c || d.d));
     if (!b) return;
     if (d.s) b.status = ["reading","finished","want"][(["reading","finished","want"].indexOf(b.status)+1)%3];
     if (d.v) b.fav = !b.fav;
     if (d.p) { const n = prompt("Pagina:", b.page); if (n !== null) b.page = Math.max(0, Math.min(b.total, +n || 0)); }
     if (d.g) { const g = prompt("Genre:", normG(b.genre)); if (g !== null) b.genre = normG(g); }
+    if (d.c) { const c = prompt("Cover URL:", b.cover || ""); if (c !== null) b.cover = c.trim(); }
     if (d.d) books = books.filter(x => x !== b);
     save();
   };
