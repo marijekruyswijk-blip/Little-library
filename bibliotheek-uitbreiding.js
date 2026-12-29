@@ -116,6 +116,76 @@ function findFieldByLabel(container, labelPart) {
   return match.querySelector("input, select, textarea") || match.nextElementSibling;
 }
 
+function openAnchorBoxAndFocus() {
+  const box = document.getElementById("jkbAnchorBox");
+  if (!box) return false;
+  box.open = true;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+  const textInput = document.getElementById("jkbAnchorText");
+  if (textInput) {
+    setTimeout(() => textInput.focus({ preventScroll: true }), 120);
+  }
+  return true;
+}
+
+function findEditButtonInCard(card) {
+  const buttons = [...card.querySelectorAll("button")];
+  return (
+    buttons.find((btn) =>
+      /bewerk|aanpass|wijzig|edit/i.test(
+        `${btn.textContent} ${btn.getAttribute("aria-label") || ""} ${btn.title || ""}`
+      )
+    ) || null
+  );
+}
+
+function jumpToSummaryFromCard(reviewBtn) {
+  if (openAnchorBoxAndFocus()) return;
+
+  const card = reviewBtn.closest("article, li, section, div");
+  const editBtn = card ? findEditButtonInCard(card) : null;
+  if (editBtn) {
+    editBtn.click();
+  } else {
+    const addBtn = [...document.querySelectorAll("button")].find((btn) =>
+      btn.textContent.toLowerCase().includes("boek toevoegen")
+    );
+    if (addBtn) addBtn.click();
+  }
+
+  let attempts = 0;
+  const timer = setInterval(() => {
+    attempts += 1;
+    injectBookFormFields();
+    if (openAnchorBoxAndFocus() || attempts >= 20) {
+      clearInterval(timer);
+    }
+  }, 50);
+}
+
+function injectReviewShortcutButtons() {
+  const buttons = [...document.querySelectorAll("button")];
+  buttons.forEach((btn) => {
+    if (btn.classList.contains("jkb-summary-jump-btn")) return;
+    const label = btn.textContent.trim().toLowerCase();
+    if (label !== "review" && label !== "reviews") return;
+    if (btn.nextElementSibling?.classList.contains("jkb-summary-jump-btn")) return;
+
+    const shortcut = document.createElement("button");
+    shortcut.type = "button";
+    shortcut.className = `${btn.className} jkb-summary-jump-btn`.trim();
+    shortcut.textContent = "Waar was ik?";
+    shortcut.title = "Ga naar Waar was ik ook alweer?";
+    shortcut.style.marginLeft = "0.35rem";
+    shortcut.addEventListener("click", (event) => {
+      event.stopPropagation();
+      jumpToSummaryFromCard(btn);
+    });
+
+    btn.insertAdjacentElement("afterend", shortcut);
+  });
+}
+
 function injectBookFormFields() {
   const heading = [...document.querySelectorAll("h1, h2, h3, h4")].find(
     (el) => el.textContent.trim().toLowerCase() === "boek toevoegen"
@@ -364,9 +434,14 @@ function injectBookFormFields() {
   hydrateBook();
 }
 
-function startObserver() {
+function refreshEnhancements() {
+  injectReviewShortcutButtons();
   injectBookFormFields();
-  const observer = new MutationObserver(() => injectBookFormFields());
+}
+
+function startObserver() {
+  refreshEnhancements();
+  const observer = new MutationObserver(() => refreshEnhancements());
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
