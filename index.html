@@ -129,6 +129,12 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 14px;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .book-card.bookmark-highlight {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108, 99, 181, 0.22);
     }
 
     .cover-wrap {
@@ -470,6 +476,7 @@
     <div class="toolbar">
       <button type="button" id="installBtn" class="hidden">Installeer app</button>
       <button type="button" class="p" id="openAddBtn">+ Boek toevoegen</button>
+      <button type="button" id="whereWasIBtn">Waar was ik?</button>
       <button type="button" id="exportBtn">Exporteren</button>
       <button type="button" id="importBtn">Importeren</button>
       <input type="file" id="importFile" accept="application/json" class="hidden" />
@@ -672,6 +679,7 @@
         favorite: false,
         coverUrl: "",
         coverLocked: false,
+        lastReadAt: null,
         review: "",
         reviewHasSpoiler: false,
         reviewUpdatedAt: null
@@ -688,6 +696,7 @@
         favorite: true,
         coverUrl: "",
         coverLocked: false,
+        lastReadAt: null,
         review: "",
         reviewHasSpoiler: false,
         reviewUpdatedAt: null
@@ -738,7 +747,7 @@
       const coverId = book.coverId || book.cover_id || book.cover_i || "";
 
       return {
-        id: book.id || String(Date.now()) + Math.random().toString(16).slice(2),
+        id: String(book.id || String(Date.now()) + Math.random().toString(16).slice(2)),
         title: book.title || "Onbekende titel",
         author: book.author || "Onbekende auteur",
         genre: book.genre || "ROMANTIEK",
@@ -749,6 +758,7 @@
         favorite: Boolean(book.favorite),
         coverUrl: normalizeCoverUrl(rawCover, coverId),
         coverLocked: Boolean(book.coverLocked ?? book.cover_locked),
+        lastReadAt: book.lastReadAt ?? book.last_read_at ?? null,
         review: book.review ?? "",
         reviewHasSpoiler: Boolean(book.reviewHasSpoiler ?? book.review_has_spoiler),
         reviewUpdatedAt: book.reviewUpdatedAt ?? book.review_updated_at ?? null
@@ -891,7 +901,7 @@
       clearTimeout(showNotice._timer);
       showNotice._timer = setTimeout(() => {
         saveNoticeEl.textContent = "";
-      }, 2400);
+      }, 3200);
     }
 
     async function saveBooks() {
@@ -949,6 +959,49 @@
       }
     }
 
+    function jumpToWhereWasI() {
+      const reading = books.filter((b) => b.status === "Aan het lezen");
+      const candidates = reading.length
+        ? reading
+        : books.filter((b) => b.page > 0 && b.status !== "Gelezen");
+
+      if (!candidates.length) {
+        showNotice("Geen boek waar je nu in bezig bent");
+        return;
+      }
+
+      const sorted = [...candidates].sort((a, b) => {
+        const timeA = a.lastReadAt ? Date.parse(a.lastReadAt) : 0;
+        const timeB = b.lastReadAt ? Date.parse(b.lastReadAt) : 0;
+        if (timeB !== timeA) return timeB - timeA;
+        return b.page - a.page;
+      });
+      const target = sorted[0];
+
+      searchInputEl.value = "";
+      if (activeFilter !== "Alle boeken" && activeFilter !== target.status) {
+        activeFilter = target.status;
+      }
+      renderBooks();
+
+      const card = Array.from(bookListEl.querySelectorAll(".book-card")).find(
+        (el) => el.dataset.bookId === target.id
+      );
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("bookmark-highlight");
+        setTimeout(() => card.classList.remove("bookmark-highlight"), 2000);
+        const pageInput = card.querySelector(".page-input");
+        if (pageInput) {
+          pageInput.focus({ preventScroll: true });
+          pageInput.select();
+        }
+      }
+      showNotice(`${target.title} — pagina ${target.page} van ${target.totalPages}`);
+    }
+
+    document.getElementById("whereWasIBtn").addEventListener("click", jumpToWhereWasI);
+
     function renderFilters() {
       const counts = {
         "Alle boeken": books.length,
@@ -986,6 +1039,7 @@
 
       book.totalPages = total;
       book.page = page;
+      book.lastReadAt = new Date().toISOString();
       if (page >= total) {
         book.status = "Gelezen";
       } else if (page > 0 && book.status === "Nog te lezen") {
@@ -1002,8 +1056,11 @@
       const book = books.find((item) => item.id === bookId);
       if (!book || !STATUS_MAP[newStatus]) return;
       book.status = STATUS_MAP[newStatus];
-      if (book.status === "Gelezen") {
+      if (book.status === "Aan het lezen") {
+        book.lastReadAt = new Date().toISOString();
+      } else if (book.status === "Gelezen") {
         book.page = book.totalPages;
+        book.lastReadAt = new Date().toISOString();
       }
       await saveBooks();
       renderBooks();
@@ -1060,7 +1117,7 @@
             .join("");
 
           return `
-            <article class="book-card">
+            <article class="book-card" data-book-id="${escapeHtml(book.id)}">
               <button
                 type="button"
                 class="cover-wrap"
@@ -1414,6 +1471,7 @@
           status,
           page,
           totalPages,
+          lastReadAt: status === "Aan het lezen" || page > 0 ? new Date().toISOString() : null,
           rating: Number(document.getElementById("bookRatingInput").value || 0)
         })
       );
@@ -1568,6 +1626,5 @@
       pullFromSupabase();
     }
   </script>
-<script type="module" src="./bibliotheek-uitbreiding.js"></script>
 </body>
 </html>
