@@ -17,11 +17,19 @@ function makeBookKey(title, author) {
   return `${(title || "").trim().toLowerCase()}::${(author || "").trim().toLowerCase()}`;
 }
 
+function makeAnchorId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function normalizeEntry(raw) {
   const anchors = Array.isArray(raw?.anchors)
     ? raw.anchors
         .filter((item) => item && typeof item.text === "string" && item.text.trim())
-        .map((item) => ({
+        .map((item, idx) => ({
+          id:
+            typeof item.id === "string" && item.id
+              ? item.id
+              : `legacy-${idx}-${Number(item.page) || 0}`,
           page: Math.max(0, Number(item.page) || 0),
           type: item.type === "personage" ? "personage" : "anker",
           text: item.text.trim(),
@@ -40,7 +48,9 @@ function normalizeEntry(raw) {
 function mergeImportedStore(existingStore, importedPayload) {
   const merged = { ...existingStore };
   const source =
-    importedPayload && typeof importedPayload.data === "object" && !Array.isArray(importedPayload.data)
+    importedPayload &&
+    typeof importedPayload.data === "object" &&
+    !Array.isArray(importedPayload.data)
       ? importedPayload.data
       : importedPayload;
 
@@ -146,9 +156,18 @@ function injectBookFormFields() {
       </select>
     </div>
     <details id="jkbAnchorBox" style="margin: 0.75rem 0;">
-      <summary style="cursor:pointer;font-weight:600;">Waar was ik ook alweer?</summary>
+      <summary style="cursor:pointer;font-weight:600;">
+        Waar was ik ook alweer? - klik om een korte samenvatting te schrijven
+      </summary>
       <ul id="jkbAnchorList" style="margin:0.5rem 0;padding-left:1.2rem;"></ul>
-      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
+        <input
+          id="jkbAnchorPage"
+          type="number"
+          min="0"
+          aria-label="Paginanummer"
+          style="width:76px;padding:0.35rem;"
+        />
         <select id="jkbAnchorType" aria-label="Type notitie">
           <option value="anker">Ankerzin</option>
           <option value="personage">Personage</option>
@@ -156,10 +175,11 @@ function injectBookFormFields() {
         <input
           id="jkbAnchorText"
           type="text"
-          placeholder="Korte herinnering voor de huidige pagina"
+          placeholder="Korte herinnering voor deze pagina"
           style="flex:1;min-width:160px;padding:0.35rem;"
         />
         <button id="jkbAnchorAdd" type="button">Vastpinnen</button>
+        <button id="jkbAnchorCancel" type="button" style="display:none;">Annuleren</button>
       </div>
     </details>
     <div style="margin: 0.75rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
@@ -178,18 +198,31 @@ function injectBookFormFields() {
   const sourceInput = wrapper.querySelector("#jkbSourceNote");
   const moodSelect = wrapper.querySelector("#jkbSavedMood");
   const anchorList = wrapper.querySelector("#jkbAnchorList");
+  const anchorPage = wrapper.querySelector("#jkbAnchorPage");
   const anchorType = wrapper.querySelector("#jkbAnchorType");
   const anchorText = wrapper.querySelector("#jkbAnchorText");
   const anchorAdd = wrapper.querySelector("#jkbAnchorAdd");
+  const anchorCancel = wrapper.querySelector("#jkbAnchorCancel");
   const exportBtn = wrapper.querySelector("#jkbExportExtra");
   const importBtn = wrapper.querySelector("#jkbImportExtra");
   const importFile = wrapper.querySelector("#jkbImportFile");
   const transferStatus = wrapper.querySelector("#jkbTransferStatus");
 
+  let editingAnchorId = null;
+
+  function resetEditor() {
+    editingAnchorId = null;
+    anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
+    anchorType.value = "anker";
+    anchorText.value = "";
+    anchorAdd.textContent = "Vastpinnen";
+    anchorCancel.style.display = "none";
+  }
+
   function renderAnchors() {
     const store = loadStore();
     const key = makeBookKey(titleInput?.value, authorInput?.value);
-    const currentPage = Number(pageInput?.value) || 0;
+    const currentPage = Math.max(0, Number(pageInput?.value) || 0);
     const entry = normalizeEntry(store[key]);
 
     anchorList.innerHTML = "";
@@ -198,8 +231,43 @@ function injectBookFormFields() {
       .sort((a, b) => a.page - b.page)
       .forEach((item) => {
         const li = document.createElement("li");
+        li.style.marginBottom = "0.35rem";
+
         const label = item.type === "personage" ? "Personage" : "Anker";
-        li.textContent = `p. ${item.page} · ${label}: ${item.text}`;
+        const span = document.createElement("span");
+        span.textContent = `p. ${item.page} · ${label}: ${item.text} `;
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.textContent = "Bewerken";
+        editBtn.style.marginLeft = "0.35rem";
+        editBtn.addEventListener("click", () => {
+          editingAnchorId = item.id;
+          anchorPage.value = String(item.page);
+          anchorType.value = item.type;
+          anchorText.value = item.text;
+          anchorAdd.textContent = "Bijwerken";
+          anchorCancel.style.display = "inline-block";
+          anchorText.focus();
+        });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.textContent = "Verwijderen";
+        deleteBtn.style.marginLeft = "0.25rem";
+        deleteBtn.addEventListener("click", () => {
+          const freshStore = loadStore();
+          const current = normalizeEntry(freshStore[key]);
+          current.anchors = current.anchors.filter((a) => a.id !== item.id);
+          freshStore[key] = current;
+          saveStore(freshStore);
+          if (editingAnchorId === item.id) resetEditor();
+          renderAnchors();
+        });
+
+        li.appendChild(span);
+        li.appendChild(editBtn);
+        li.appendChild(deleteBtn);
         anchorList.appendChild(li);
       });
   }
@@ -210,6 +278,9 @@ function injectBookFormFields() {
     const entry = normalizeEntry(store[key]);
     sourceInput.value = entry.sourceNote;
     moodSelect.value = entry.savedMood;
+    if (!editingAnchorId) {
+      anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
+    }
     renderAnchors();
   }
 
@@ -218,18 +289,34 @@ function injectBookFormFields() {
     const key = makeBookKey(titleInput?.value, authorInput?.value);
     if (!text || key === "::") return;
 
+    const targetPage = Math.max(0, Number(anchorPage.value) || 0);
+    const targetType = anchorType.value === "personage" ? "personage" : "anker";
     const store = loadStore();
     const current = normalizeEntry(store[key]);
-    current.anchors.push({
-      page: Math.max(0, Number(pageInput?.value) || 0),
-      type: anchorType.value === "personage" ? "personage" : "anker",
-      text,
-    });
+
+    if (editingAnchorId) {
+      current.anchors = current.anchors.map((a) =>
+        a.id === editingAnchorId
+          ? { ...a, page: targetPage, type: targetType, text }
+          : a
+      );
+    } else {
+      current.anchors.push({
+        id: makeAnchorId(),
+        page: targetPage,
+        type: targetType,
+        text,
+      });
+    }
+
+    current.anchors.sort((a, b) => a.page - b.page);
     store[key] = current;
     saveStore(store);
-    anchorText.value = "";
+    resetEditor();
     renderAnchors();
   });
+
+  anchorCancel.addEventListener("click", resetEditor);
 
   saveButton.addEventListener("click", () => {
     const key = makeBookKey(titleInput?.value, authorInput?.value);
@@ -273,11 +360,18 @@ function injectBookFormFields() {
     el?.addEventListener("change", hydrateBook);
   });
 
+  resetEditor();
   hydrateBook();
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", injectBookFormFields);
-} else {
+function startObserver() {
   injectBookFormFields();
+  const observer = new MutationObserver(() => injectBookFormFields());
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", startObserver);
+} else {
+  startObserver();
 }
