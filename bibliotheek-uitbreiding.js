@@ -41,6 +41,7 @@ function normalizeEntry(raw) {
     savedMood: ["licht", "meeslepend", "nadenken"].includes(raw?.savedMood)
       ? raw.savedMood
       : "",
+    recapSummary: typeof raw?.recapSummary === "string" ? raw.recapSummary.trim() : "",
     anchors,
   };
 }
@@ -77,6 +78,7 @@ function mergeImportedStore(existingStore, importedPayload) {
     merged[key] = {
       sourceNote: clean.sourceNote || current.sourceNote,
       savedMood: clean.savedMood || current.savedMood,
+      recapSummary: clean.recapSummary || current.recapSummary,
       anchors: current.anchors.sort((a, b) => a.page - b.page),
     };
   });
@@ -121,9 +123,11 @@ function openAnchorBoxAndFocus() {
   if (!box) return false;
   box.open = true;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
-  const textInput = document.getElementById("jkbAnchorText");
-  if (textInput) {
-    setTimeout(() => textInput.focus({ preventScroll: true }), 120);
+  const targetInput =
+    document.getElementById("jkbSummaryText") ||
+    document.getElementById("jkbAnchorText");
+  if (targetInput) {
+    setTimeout(() => targetInput.focus({ preventScroll: true }), 120);
   }
   return true;
 }
@@ -229,6 +233,21 @@ function injectBookFormFields() {
       <summary style="cursor:pointer;font-weight:600;">
         Waar was ik ook alweer? - klik om een korte samenvatting te schrijven
       </summary>
+      <div style="margin: 0.6rem 0;">
+        <label for="jkbSummaryText" style="display:block;font-weight:600;">
+          Korte samenvatting van het gelezen stuk
+        </label>
+        <textarea
+          id="jkbSummaryText"
+          rows="3"
+          placeholder="Schrijf kort wat er tot nu toe is gebeurd..."
+          style="width:100%;padding:0.45rem;margin-top:0.25rem;resize:vertical;"
+        ></textarea>
+        <div style="margin-top:0.35rem;display:flex;gap:0.5rem;align-items:center;">
+          <button id="jkbSummarySave" type="button">Samenvatting opslaan</button>
+          <span id="jkbSummaryStatus" role="status" style="font-size:0.85rem;"></span>
+        </div>
+      </div>
       <ul id="jkbAnchorList" style="margin:0.5rem 0;padding-left:1.2rem;"></ul>
       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
         <input
@@ -267,6 +286,9 @@ function injectBookFormFields() {
   const pageInput = findFieldByLabel(container, "huidige pagina");
   const sourceInput = wrapper.querySelector("#jkbSourceNote");
   const moodSelect = wrapper.querySelector("#jkbSavedMood");
+  const summaryText = wrapper.querySelector("#jkbSummaryText");
+  const summarySave = wrapper.querySelector("#jkbSummarySave");
+  const summaryStatus = wrapper.querySelector("#jkbSummaryStatus");
   const anchorList = wrapper.querySelector("#jkbAnchorList");
   const anchorPage = wrapper.querySelector("#jkbAnchorPage");
   const anchorType = wrapper.querySelector("#jkbAnchorType");
@@ -279,6 +301,24 @@ function injectBookFormFields() {
   const transferStatus = wrapper.querySelector("#jkbTransferStatus");
 
   let editingAnchorId = null;
+
+  function persistSummary(showMessage) {
+    const key = makeBookKey(titleInput?.value, authorInput?.value);
+    if (key === "::") {
+      if (showMessage) {
+        summaryStatus.textContent = "Vul eerst een titel of auteur in.";
+      }
+      return;
+    }
+    const store = loadStore();
+    const current = normalizeEntry(store[key]);
+    current.recapSummary = summaryText.value.trim();
+    store[key] = current;
+    saveStore(store);
+    if (showMessage) {
+      summaryStatus.textContent = "Samenvatting opgeslagen.";
+    }
+  }
 
   function resetEditor() {
     editingAnchorId = null;
@@ -348,11 +388,16 @@ function injectBookFormFields() {
     const entry = normalizeEntry(store[key]);
     sourceInput.value = entry.sourceNote;
     moodSelect.value = entry.savedMood;
+    summaryText.value = entry.recapSummary;
+    summaryStatus.textContent = "";
     if (!editingAnchorId) {
       anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
     }
     renderAnchors();
   }
+
+  summarySave.addEventListener("click", () => persistSummary(true));
+  summaryText.addEventListener("blur", () => persistSummary(false));
 
   anchorAdd.addEventListener("click", () => {
     const text = anchorText.value.trim();
@@ -395,6 +440,7 @@ function injectBookFormFields() {
     const current = normalizeEntry(store[key]);
     current.sourceNote = sourceInput.value.trim();
     current.savedMood = moodSelect.value;
+    current.recapSummary = summaryText.value.trim();
     store[key] = current;
     saveStore(store);
   });
