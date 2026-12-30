@@ -1520,10 +1520,10 @@
 
     async function handleSupabaseAuth(mode) {
       authFeedback.textContent = "";
-      if (!hasSupabaseConfig()) {
-        authFeedback.textContent = "Vul je publieke Supabase-sleutel in bij DEFAULT_CLOUD_CONFIG bovenin het script.";
-        return;
-      }
+if (!DEFAULT_CLOUD_CONFIG.key || !DEFAULT_CLOUD_CONFIG.url) {
+  authFeedback.textContent = "Vul je publieke Supabase-sleutel in bij DEFAULT_CLOUD_CONFIG bovenin het script.";
+  return;
+}
       const email = document.getElementById("authEmail").value.trim();
       const password = document.getElementById("authPassword").value;
       const endpoint = mode === "signup" ? "signup" : "token?grant_type=password";
