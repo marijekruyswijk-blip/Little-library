@@ -69,6 +69,28 @@ function ensureExtensionStyles() {
     #jkbOwnBookCard {
       box-sizing: border-box;
     }
+    #jkbFormatFilterBar {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      align-items: center;
+      margin: 0.5rem 0 0.9rem;
+    }
+    .jkb-format-filter-btn {
+      padding: 0.35rem 0.75rem;
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .jkb-format-filter-btn[aria-pressed="true"] {
+      background: #8b5cf6;
+      border-color: #8b5cf6;
+      color: #ffffff;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1028,6 +1050,41 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   textField.focus();
 }
 
+function syncCardNativePageDisplay(card, isAudio) {
+  card.querySelectorAll("input, label, p, span, div, small").forEach((el) => {
+    if (
+      el.closest(
+        ".jkb-extra-fields, .jkb-inline-anchor-editor, .jkb-card-audio-progress, .jkb-card-latest-anchor"
+      )
+    ) {
+      return;
+    }
+
+    const isNumericInput =
+      el.tagName === "INPUT" &&
+      (el.type === "number" || el.getAttribute("inputmode") === "numeric");
+    const isLeafText =
+      el.children.length === 0 &&
+      /^(?:p\.|pag\.|pagina|blz\.|bladzijde)\s*\d+(?:\s*(?:van|\/)\s*\d+)?$|^\d+\s*(?:van|\/)\s*\d+\s*(?:p\.|pag\.|pagina(?:'s)?|blz\.)?$/i.test(
+        el.textContent.trim()
+      );
+
+    if (!isNumericInput && !isLeafText) return;
+
+    if (isAudio) {
+      if (el.dataset.jkbHiddenPageUi !== "1") {
+        el.dataset.jkbPrevDisplay = el.style.display || "";
+        el.dataset.jkbHiddenPageUi = "1";
+        el.style.display = "none";
+      }
+    } else if (el.dataset.jkbHiddenPageUi === "1") {
+      el.style.display = el.dataset.jkbPrevDisplay || "";
+      delete el.dataset.jkbHiddenPageUi;
+      delete el.dataset.jkbPrevDisplay;
+    }
+  });
+}
+
 function renderCardLatestAnchors() {
   ensureExtensionStyles();
   const store = loadStore();
@@ -1039,8 +1096,12 @@ function renderCardLatestAnchors() {
     const entry = findEntryForBook(store, info.title, info.author);
     const actionRow = btn.parentElement || info.card;
 
+    const isAudioCard = entry.format === "luisterboek";
+    syncCardNativePageDisplay(info.card, isAudioCard);
+
     const existingAudio = info.card.querySelector(".jkb-card-audio-progress");
-    if (entry.format === "luisterboek") {
+    if (isAudioCard) {
+
       const audioText = formatAudioProgressLabel(
         entry.listenedMinutes ?? 0,
         entry.totalMinutes,
@@ -1828,6 +1889,82 @@ async function loadOwnBookRecommendation() {
   }
 }
 
+let activeFormatFilter = ["alles", "boek", "luisterboek"].includes(localStorage.getItem("jkb_format_filter_v1")) ? localStorage.getItem("jkb_format_filter_v1") : "alles";
+
+function applyFormatFilterToCards() {
+  const store = loadStore();
+  const counts = { alles: 0, boek: 0, luisterboek: 0 };
+  const seenCards = new Set();
+
+  document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
+    const info = extractBookFromCard(btn);
+    if (!info || !info.card || seenCards.has(info.card)) return;
+    seenCards.add(info.card);
+
+    const entry = findEntryForBook(store, info.title, info.author);
+    const fmt = entry.format === "luisterboek" ? "luisterboek" : "boek";
+    counts.alles += 1;
+    counts[fmt] += 1;
+
+    const visible = activeFormatFilter === "alles" || activeFormatFilter === fmt;
+    if (visible) {
+      if (info.card.dataset.jkbHiddenByFormat === "1") {
+        info.card.style.display = info.card.dataset.jkbPrevDisplay || "";
+        delete info.card.dataset.jkbHiddenByFormat;
+        delete info.card.dataset.jkbPrevDisplay;
+      }
+    } else if (info.card.dataset.jkbHiddenByFormat !== "1") {
+      info.card.dataset.jkbPrevDisplay = info.card.style.display || "";
+      info.card.dataset.jkbHiddenByFormat = "1";
+      info.card.style.display = "none";
+    }
+  });
+
+  return counts;
+}
+
+function renderFormatFilterBar() {
+  const filterRow = findFilterTabsContainer();
+  const counts = applyFormatFilterToCards();
+  if (!filterRow || !filterRow.parentElement) return;
+
+  let bar = document.getElementById("jkbFormatFilterBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "jkbFormatFilterBar";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Filter op type uitgave");
+    filterRow.insertAdjacentElement("afterend", bar);
+  } else if (bar.previousElementSibling !== filterRow) {
+    filterRow.insertAdjacentElement("afterend", bar);
+  }
+
+  const options = [
+    { key: "alles", label: "Alles (" + counts.alles + ")" },
+    { key: "boek", label: "Boeken (" + counts.boek + ")" },
+    { key: "luisterboek", label: "Luisterboeken (" + counts.luisterboek + ")" },
+  ];
+
+  const signature = activeFormatFilter + "|" + options.map((o) => o.label).join("|");
+  if (bar.dataset.signature === signature) return;
+  bar.dataset.signature = signature;
+  bar.innerHTML = "";
+
+  options.forEach((opt) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "jkb-format-filter-btn";
+    btn.textContent = opt.label;
+    btn.setAttribute("aria-pressed", activeFormatFilter === opt.key ? "true" : "false");
+    btn.addEventListener("click", () => {
+      activeFormatFilter = opt.key;
+      localStorage.setItem("jkb_format_filter_v1", activeFormatFilter);
+      renderFormatFilterBar();
+    });
+    bar.appendChild(btn);
+  });
+}
+
 let isApplyingEnhancements = false;
 let scheduledRefresh = null;
 
@@ -1841,6 +1978,7 @@ function refreshEnhancements() {
     bindCardDeleteButtons();
     syncActiveCardPageTimestamps();
     renderCardLatestAnchors();
+    renderFormatFilterBar();
     updateHeaderStatusLine();
     injectBookFormFields();
     const ownBookCard = document.getElementById("jkbOwnBookCard");
