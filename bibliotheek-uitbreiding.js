@@ -49,6 +49,11 @@ function normalizeEntry(raw) {
       : "",
     displayTitle: typeof raw?.displayTitle === "string" ? raw.displayTitle.trim() : "",
     displayAuthor: typeof raw?.displayAuthor === "string" ? raw.displayAuthor.trim() : "",
+    lastTrackedPage:
+      raw?.lastTrackedPage != null && Number.isFinite(Number(raw.lastTrackedPage))
+        ? Math.max(0, Number(raw.lastTrackedPage))
+        : null,
+    pageUpdatedAt: Math.max(0, Number(raw?.pageUpdatedAt) || 0),
     anchors,
   };
 }
@@ -60,19 +65,71 @@ function getLatestAnchor(entry, maxPage = null) {
   return valid.length > 0 ? valid[valid.length - 1] : null;
 }
 
-function findEntryForBook(store, title, author) {
+function findEntryKeyForBook(store, title, author) {
   const exactKey = makeBookKey(title, author);
-  if (store[exactKey]) return normalizeEntry(store[exactKey]);
+  if (store[exactKey]) return exactKey;
 
   const cleanTitle = (title || "").trim().toLowerCase();
-  if (!cleanTitle) return normalizeEntry(null);
+  if (!cleanTitle) return null;
 
-  const fallbackKey = Object.keys(store).find((key) => {
-    if (!key.includes("::")) return false;
-    const [storedTitle] = key.split("::");
-    return storedTitle === cleanTitle;
+  return (
+    Object.keys(store).find((key) => {
+      if (!key.includes("::")) return false;
+      const [storedTitle] = key.split("::");
+      return storedTitle === cleanTitle;
+    }) || null
+  );
+}
+
+function findEntryForBook(store, title, author) {
+  const key = findEntryKeyForBook(store, title, author);
+  return key ? normalizeEntry(store[key]) : normalizeEntry(null);
+}
+
+function recordBookPageUpdate(title, author, page, forceTimestamp = false) {
+  const key = makeBookKey(title, author);
+  if (key === "::") return;
+  const numericPage = Number(page);
+  if (!Number.isFinite(numericPage) || numericPage <= 0) return;
+
+  const store = loadStore();
+  const current = normalizeEntry(store[key]);
+  const changed = current.lastTrackedPage !== numericPage;
+
+  if (!changed && !forceTimestamp && current.pageUpdatedAt > 0) return;
+
+  current.lastTrackedPage = numericPage;
+  current.pageUpdatedAt = Date.now();
+  if (title && title.trim()) current.displayTitle = title.trim();
+  if (author && author.trim()) current.displayAuthor = author.trim();
+
+  store[key] = current;
+  saveStore(store);
+}
+
+function syncActiveCardPageTimestamps() {
+  const activeBooks = getKnownBooks();
+  if (activeBooks.length === 0) return;
+
+  const store = loadStore();
+  let dirty = false;
+
+  activeBooks.forEach((book, idx) => {
+    if (book.currentPage == null || book.currentPage <= 0) return;
+    const key = findEntryKeyForBook(store, book.title, book.author) || book.key;
+    const current = normalizeEntry(store[key]);
+
+    if (current.lastTrackedPage !== book.currentPage) {
+      current.lastTrackedPage = book.currentPage;
+      current.pageUpdatedAt = Date.now() + idx;
+      if (book.title) current.displayTitle = book.title;
+      if (book.author) current.displayAuthor = book.author;
+      store[key] = current;
+      dirty = true;
+    }
   });
-  return fallbackKey ? normalizeEntry(store[fallbackKey]) : normalizeEntry(null);
+
+  if (dirty) saveStore(store);
 }
 
 function mergeImportedStore(existingStore, importedPayload) {
@@ -104,11 +161,16 @@ function mergeImportedStore(existingStore, importedPayload) {
       }
     });
 
+    const useCleanTimestamp = clean.pageUpdatedAt >= current.pageUpdatedAt;
     merged[key] = {
       sourceNote: clean.sourceNote || current.sourceNote,
       savedMood: clean.savedMood || current.savedMood,
       displayTitle: clean.displayTitle || current.displayTitle,
       displayAuthor: clean.displayAuthor || current.displayAuthor,
+      lastTrackedPage: useCleanTimestamp
+        ? clean.lastTrackedPage ?? current.lastTrackedPage
+        : current.lastTrackedPage ?? clean.lastTrackedPage,
+      pageUpdatedAt: Math.max(clean.pageUpdatedAt, current.pageUpdatedAt),
       anchors: current.anchors.sort((a, b) => a.page - b.page),
     };
   });
@@ -481,12 +543,13 @@ function jumpToSummaryFromCard(triggerBtn) {
   }, 50);
 }
 
-function buildTopBarRecapItems() {
+function getMostRecentBookPageItem() {
+  syncActiveCardPageTimestamps();
   const store = loadStore();
   const activeBooks = getKnownBooks();
-  const items = [];
+  const candidates = [];
 
-  activeBooks.forEach((book) => {
+  activeBooks.forEach((book, idx) => {
     const entry = findEntryForBook(store, book.title, book.author);
     const latest = getLatestAnchor(entry, book.currentPage);
     const page =
@@ -497,22 +560,26 @@ function buildTopBarRecapItems() {
         : null;
 
     if (page != null && page > 0) {
-      items.push({
+      candidates.push({
         title: book.title,
         author: book.author,
         page,
+        updatedAt: entry.pageUpdatedAt || 0,
+        order: idx,
       });
     }
   });
 
-  return items;
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.updatedAt - a.updatedAt || b.order - a.order);
+  return candidates[0];
 }
 
 function showTopBarRecapNotice(anchorBtn) {
   const existing = document.getElementById("jkbTopbarRecapNotice");
   if (existing) existing.remove();
 
-  const items = buildTopBarRecapItems();
+  const latestItem = getMostRecentBookPageItem();
   const notice = document.createElement("div");
   notice.id = "jkbTopbarRecapNotice";
   notice.setAttribute("role", "status");
@@ -545,24 +612,17 @@ function showTopBarRecapNotice(anchorBtn) {
   header.appendChild(closeBtn);
   notice.appendChild(header);
 
-  if (items.length === 0) {
-    const empty = document.createElement("p");
-    empty.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
-    empty.style.margin = "0.4rem 0 0";
-    notice.appendChild(empty);
+  const bodyLine = document.createElement("p");
+  bodyLine.style.margin = "0.45rem 0 0";
+  if (!latestItem) {
+    bodyLine.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
   } else {
-    const list = document.createElement("ul");
-    list.style.margin = "0.45rem 0 0";
-    list.style.paddingLeft = "1.2rem";
-    items.forEach((item) => {
-      const li = document.createElement("li");
-      li.style.marginBottom = "0.25rem";
-      const bookLabel = item.author ? `${item.title} (${item.author})` : item.title;
-      li.textContent = `${bookLabel} — pagina ${item.page}`;
-      list.appendChild(li);
-    });
-    notice.appendChild(list);
+    const bookLabel = latestItem.author
+      ? `${latestItem.title} (${latestItem.author})`
+      : latestItem.title;
+    bodyLine.textContent = `${bookLabel} — pagina ${latestItem.page}`;
   }
+  notice.appendChild(bodyLine);
 
   const host = anchorBtn.closest("header, nav, div") || document.body;
   host.insertAdjacentElement("afterend", notice);
@@ -933,6 +993,10 @@ function injectBookFormFields() {
     }
 
     current.anchors.sort((a, b) => a.page - b.page);
+    if (targetPage > 0) {
+      current.lastTrackedPage = targetPage;
+      current.pageUpdatedAt = Date.now();
+    }
     store[key] = current;
     saveStore(store);
     populateBookPicker();
@@ -955,6 +1019,11 @@ function injectBookFormFields() {
     }
     if (authorInput?.value?.trim()) {
       current.displayAuthor = authorInput.value.trim();
+    }
+    const numericPage = Number(pageInput?.value);
+    if (Number.isFinite(numericPage) && numericPage > 0) {
+      current.lastTrackedPage = numericPage;
+      current.pageUpdatedAt = Date.now();
     }
     store[key] = current;
     saveStore(store);
@@ -1022,6 +1091,7 @@ function refreshEnhancements() {
     bindTopBarWhereWasIButton();
     injectReviewShortcutButtons();
     bindCardDeleteButtons();
+    syncActiveCardPageTimestamps();
     renderCardLatestAnchors();
     injectBookFormFields();
   } finally {
