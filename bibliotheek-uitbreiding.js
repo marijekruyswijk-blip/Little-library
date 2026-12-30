@@ -21,6 +21,12 @@ function makeAnchorId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function formatDisplayLabel(text) {
+  const clean = (text || "").trim();
+  if (!clean) return "";
+  return clean.replace(/\S+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+}
+
 function normalizeEntry(raw) {
   const anchors = Array.isArray(raw?.anchors)
     ? raw.anchors
@@ -41,6 +47,8 @@ function normalizeEntry(raw) {
     savedMood: ["licht", "meeslepend", "nadenken"].includes(raw?.savedMood)
       ? raw.savedMood
       : "",
+    displayTitle: typeof raw?.displayTitle === "string" ? raw.displayTitle.trim() : "",
+    displayAuthor: typeof raw?.displayAuthor === "string" ? raw.displayAuthor.trim() : "",
     anchors,
   };
 }
@@ -99,6 +107,8 @@ function mergeImportedStore(existingStore, importedPayload) {
     merged[key] = {
       sourceNote: clean.sourceNote || current.sourceNote,
       savedMood: clean.savedMood || current.savedMood,
+      displayTitle: clean.displayTitle || current.displayTitle,
+      displayAuthor: clean.displayAuthor || current.displayAuthor,
       anchors: current.anchors.sort((a, b) => a.page - b.page),
     };
   });
@@ -142,13 +152,54 @@ function setInputValue(input, value) {
 }
 
 function findFieldByLabel(container, labelPart) {
+  const needle = labelPart.toLowerCase();
   const labels = [...container.querySelectorAll("label")];
-  const match = labels.find((el) =>
-    el.textContent.toLowerCase().includes(labelPart.toLowerCase())
+  const match = labels.find((el) => el.textContent.toLowerCase().includes(needle));
+
+  if (match) {
+    if (match.htmlFor) {
+      const byId = document.getElementById(match.htmlFor);
+      if (byId && container.contains(byId)) return byId;
+    }
+    const nested = match.querySelector("input, select, textarea");
+    if (nested) return nested;
+
+    let sibling = match.nextElementSibling;
+    while (sibling) {
+      if (sibling.matches("input, select, textarea")) return sibling;
+      const inner = sibling.querySelector("input, select, textarea");
+      if (inner) return inner;
+      if (sibling.tagName === "LABEL") break;
+      sibling = sibling.nextElementSibling;
+    }
+
+    if (match.parentElement && match.parentElement !== container) {
+      const groupField = match.parentElement.querySelector("input, select, textarea");
+      if (groupField) return groupField;
+    }
+  }
+
+  return (
+    [...container.querySelectorAll("input, select, textarea")].find((field) => {
+      const hint = `${field.name || ""} ${field.id || ""} ${field.placeholder || ""} ${
+        field.getAttribute("aria-label") || ""
+      }`.toLowerCase();
+      return hint.includes(needle);
+    }) || null
   );
-  if (!match) return null;
-  if (match.htmlFor) return document.getElementById(match.htmlFor);
-  return match.querySelector("input, select, textarea") || match.nextElementSibling;
+}
+
+function findDirectSaveButton(container) {
+  const buttons = [...container.querySelectorAll("button")].filter(
+    (btn) => btn.textContent.trim().toLowerCase() === "opslaan"
+  );
+  if (buttons.length <= 1) return buttons[0] || null;
+  return (
+    buttons.find((btn) => {
+      const section = btn.closest("form, dialog, section");
+      return section === container || !section;
+    }) || buttons[0]
+  );
 }
 
 function findBookFormContainer() {
@@ -160,6 +211,7 @@ function findBookFormContainer() {
 
   let node = heading.parentElement;
   while (node && node !== document.body) {
+    const headingsCount = node.querySelectorAll("h1, h2, h3, h4").length;
     const hasSave = [...node.querySelectorAll("button")].some(
       (btn) => btn.textContent.trim().toLowerCase() === "opslaan"
     );
@@ -167,6 +219,7 @@ function findBookFormContainer() {
       el.textContent.toLowerCase().includes("huidige pagina")
     );
     if (hasSave && hasPage) return node;
+    if (headingsCount > 2) break;
     node = node.parentElement;
   }
   return heading.closest("dialog, form, section, div");
@@ -181,7 +234,9 @@ function findCardContainer(triggerEl) {
       return (
         t.length > 0 &&
         t.length < 140 &&
-        !/^(review|waar was ik|boek toevoegen|jouw kleine bibliotheek)$/i.test(t)
+        !/^(review|waar was ik|waar was ik\?|boek toevoegen|boek bewerken|omslag aanpassen|inloggen \/ registreren|privacyverklaring|jouw kleine bibliotheek)$/i.test(
+          t
+        )
       );
     });
     const multipleCards = card.querySelectorAll(".jkb-summary-jump-btn").length > 1;
@@ -291,8 +346,8 @@ function getKnownBooks(formTitle, formAuthor, formPage) {
     const entry = normalizeEntry(store[key]);
     const lastAnchor = getLatestAnchor(entry);
     booksMap.set(key, {
-      title: storedTitle,
-      author: storedAuthor || "",
+      title: entry.displayTitle || formatDisplayLabel(storedTitle),
+      author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
       currentPage: lastAnchor ? lastAnchor.page : 0,
     });
   });
@@ -301,8 +356,8 @@ function getKnownBooks(formTitle, formAuthor, formPage) {
     const activeKey = makeBookKey(formTitle, formAuthor);
     if (!booksMap.has(activeKey)) {
       booksMap.set(activeKey, {
-        title: formTitle,
-        author: formAuthor || "",
+        title: formTitle.trim(),
+        author: (formAuthor || "").trim(),
         currentPage: Number(formPage) || 0,
       });
     }
@@ -326,6 +381,7 @@ function openAnchorBoxAndFocus() {
 }
 
 function findEditButtonInCard(card) {
+  if (!card) return null;
   const buttons = [...card.querySelectorAll("button")];
   return (
     buttons.find((btn) =>
@@ -336,18 +392,23 @@ function findEditButtonInCard(card) {
   );
 }
 
-function jumpToSummaryFromCard(reviewBtn) {
-  pendingPrefill = extractBookFromCard(reviewBtn);
+function openAddBookFormIfNeeded() {
+  if (findBookFormContainer()) return;
+  const addBtn = [...document.querySelectorAll("button")].find((btn) =>
+    btn.textContent.toLowerCase().includes("boek toevoegen")
+  );
+  if (addBtn) addBtn.click();
+}
 
-  const card = reviewBtn.closest("article, li, section, div");
-  const editBtn = card ? findEditButtonInCard(card) : null;
+function jumpToSummaryFromCard(triggerBtn) {
+  const card = findCardContainer(triggerBtn) || triggerBtn.closest("article, li, section, div");
+  pendingPrefill = extractBookFromCard(triggerBtn);
+
+  const editBtn = findEditButtonInCard(card);
   if (editBtn) {
     editBtn.click();
   } else {
-    const addBtn = [...document.querySelectorAll("button")].find((btn) =>
-      btn.textContent.toLowerCase().includes("boek toevoegen")
-    );
-    if (addBtn) addBtn.click();
+    openAddBookFormIfNeeded();
   }
 
   let attempts = 0;
@@ -358,6 +419,29 @@ function jumpToSummaryFromCard(reviewBtn) {
       clearInterval(timer);
     }
   }, 50);
+}
+
+function bindTopBarWhereWasIButton() {
+  const buttons = [...document.querySelectorAll("button")];
+  buttons.forEach((btn) => {
+    if (btn.classList.contains("jkb-summary-jump-btn")) return;
+    if (btn.dataset.jkbTopbarBound === "1") return;
+    const text = btn.textContent.trim().toLowerCase();
+    if (text !== "waar was ik?" && text !== "waar was ik") return;
+
+    btn.dataset.jkbTopbarBound = "1";
+    btn.addEventListener("click", () => {
+      openAddBookFormIfNeeded();
+      let attempts = 0;
+      const timer = setInterval(() => {
+        attempts += 1;
+        injectBookFormFields();
+        if (openAnchorBoxAndFocus() || attempts >= 20) {
+          clearInterval(timer);
+        }
+      }, 50);
+    });
+  });
 }
 
 function injectReviewShortcutButtons() {
@@ -407,9 +491,7 @@ function injectBookFormFields() {
 
   if (container.querySelector("#jkbSourceNote")) return;
 
-  const saveButton = [...container.querySelectorAll("button")].find(
-    (btn) => btn.textContent.trim().toLowerCase() === "opslaan"
-  );
+  const saveButton = findDirectSaveButton(container);
   if (!saveButton) return;
 
   const wrapper = document.createElement("div");
@@ -578,8 +660,11 @@ function injectBookFormFields() {
           .filter(([k]) => k.includes("::"))
           .map(([k, raw]) => {
             const [t] = k.split("::");
-            const item = getLatestAnchor(normalizeEntry(raw));
-            return item ? { title: t, ...item } : null;
+            const normalized = normalizeEntry(raw);
+            const item = getLatestAnchor(normalized);
+            return item
+              ? { title: normalized.displayTitle || formatDisplayLabel(t), ...item }
+              : null;
           })
           .filter(Boolean);
 
@@ -681,6 +766,13 @@ function injectBookFormFields() {
     const store = loadStore();
     const current = normalizeEntry(store[key]);
 
+    if (titleInput?.value?.trim()) {
+      current.displayTitle = titleInput.value.trim();
+    }
+    if (authorInput?.value?.trim()) {
+      current.displayAuthor = authorInput.value.trim();
+    }
+
     if (editingAnchorId) {
       current.anchors = current.anchors.map((a) =>
         a.id === editingAnchorId
@@ -714,6 +806,12 @@ function injectBookFormFields() {
     const current = normalizeEntry(store[key]);
     current.sourceNote = sourceInput.value.trim();
     current.savedMood = moodSelect.value;
+    if (titleInput?.value?.trim()) {
+      current.displayTitle = titleInput.value.trim();
+    }
+    if (authorInput?.value?.trim()) {
+      current.displayAuthor = authorInput.value.trim();
+    }
     store[key] = current;
     saveStore(store);
     renderCardLatestAnchors();
@@ -770,15 +868,33 @@ function injectBookFormFields() {
   hydrateBook();
 }
 
+let isApplyingEnhancements = false;
+let scheduledRefresh = null;
+
 function refreshEnhancements() {
-  injectReviewShortcutButtons();
-  renderCardLatestAnchors();
-  injectBookFormFields();
+  if (isApplyingEnhancements) return;
+  isApplyingEnhancements = true;
+  try {
+    bindTopBarWhereWasIButton();
+    injectReviewShortcutButtons();
+    renderCardLatestAnchors();
+    injectBookFormFields();
+  } finally {
+    isApplyingEnhancements = false;
+  }
+}
+
+function scheduleRefresh() {
+  if (isApplyingEnhancements || scheduledRefresh != null) return;
+  scheduledRefresh = requestAnimationFrame(() => {
+    scheduledRefresh = null;
+    refreshEnhancements();
+  });
 }
 
 function startObserver() {
   refreshEnhancements();
-  const observer = new MutationObserver(() => refreshEnhancements());
+  const observer = new MutationObserver(scheduleRefresh);
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
