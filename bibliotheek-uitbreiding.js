@@ -116,6 +116,35 @@ function ensureExtensionStyles() {
       min-width: 2.5rem;
       text-align: right;
     }
+    .jkb-inline-anchor-history {
+      flex: 1 0 100%;
+      margin: 0 0 0.35rem;
+      padding: 0 0 0.45rem;
+      border-bottom: 1px solid ${LILAC_BORDER};
+      list-style: none;
+      max-height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.85rem;
+    }
+    .jkb-inline-anchor-history li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+    .jkb-inline-anchor-history-text {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .jkb-inline-anchor-history-actions {
+      display: flex;
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -942,35 +971,22 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   const key = makeBookKey(info.title, info.author);
   const entry = normalizeEntry(store[key]);
   const isAudio = entry.format === "luisterboek";
-  const editItem = editAnchorId
-    ? entry.anchors.find((a) => a.id === editAnchorId) || null
-    : null;
+  let activeEditId = editAnchorId || null;
 
   const editor = document.createElement("div");
   editor.className = "jkb-inline-anchor-editor";
-  editor.dataset.editId = editItem ? editItem.id : "";
+  editor.dataset.editId = activeEditId || "";
+
+  const historyList = document.createElement("ul");
+  historyList.className = "jkb-inline-anchor-history";
 
   const posField = document.createElement("input");
   posField.style.width = isAudio ? "82px" : "72px";
   posField.style.padding = "0.3rem";
-  const defaultPos = editItem ? editItem.page : resolveBestBookPage(info, entry);
-
-  if (isAudio) {
-    posField.type = "text";
-    posField.placeholder = "u:mm";
-    posField.ariaLabel = "Tijdstip (u:mm)";
-    posField.value = formatClockTime(defaultPos);
-  } else {
-    posField.type = "number";
-    posField.min = "0";
-    posField.ariaLabel = "Paginanummer";
-    posField.value = String(defaultPos);
-  }
 
   const typeField = document.createElement("select");
   typeField.ariaLabel = "Type notitie";
   typeField.innerHTML = `<option value="anker">Ankerzin</option><option value="personage">Personage</option>`;
-  typeField.value = editItem ? editItem.type : "anker";
 
   const textField = document.createElement("input");
   textField.type = "text";
@@ -980,15 +996,108 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   textField.style.flex = "1";
   textField.style.minWidth = "160px";
   textField.style.padding = "0.3rem";
-  textField.value = editItem ? editItem.text : "";
 
   const saveBtn = document.createElement("button");
   saveBtn.type = "button";
-  saveBtn.textContent = editItem ? "Bijwerken" : "Vastpinnen";
+
+  const newBtn = document.createElement("button");
+  newBtn.type = "button";
+  newBtn.textContent = "Nieuwe";
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.textContent = "Sluiten";
+
+  function loadFormForItem(item, currentEntry) {
+    activeEditId = item ? item.id : null;
+    editor.dataset.editId = activeEditId || "";
+    const defaultPos = item ? item.page : resolveBestBookPage(info, currentEntry);
+
+    if (isAudio) {
+      posField.type = "text";
+      posField.placeholder = "u:mm";
+      posField.ariaLabel = "Tijdstip (u:mm)";
+      posField.value = formatClockTime(defaultPos);
+    } else {
+      posField.type = "number";
+      posField.min = "0";
+      posField.ariaLabel = "Paginanummer";
+      posField.value = String(defaultPos);
+    }
+
+    typeField.value = item ? item.type : "anker";
+    textField.value = item ? item.text : "";
+    saveBtn.textContent = item ? "Bijwerken" : "Vastpinnen";
+    newBtn.style.display = item ? "inline-block" : "none";
+  }
+
+  function renderHistory() {
+    const freshStore = loadStore();
+    const current = normalizeEntry(freshStore[key]);
+    const currentPos = isAudio ? current.listenedMinutes : info.currentPage;
+    const sorted = [...current.anchors].sort((a, b) => a.page - b.page);
+
+    historyList.innerHTML = "";
+    if (sorted.length === 0) {
+      historyList.style.display = "none";
+      return;
+    }
+
+    historyList.style.display = "flex";
+    sorted.forEach((item) => {
+      const li = document.createElement("li");
+      const label = item.type === "personage" ? "Personage" : "Ankerzin";
+      const aheadTag =
+        currentPos != null && item.page > currentPos ? " (verderop)" : "";
+
+      const span = document.createElement("span");
+      span.className = "jkb-inline-anchor-history-text";
+      span.textContent =
+        formatAnchorPosition(current, item.page) +
+        " · " +
+        label +
+        aheadTag +
+        ": " +
+        item.text;
+      if (item.id === activeEditId) {
+        span.style.fontWeight = "600";
+      }
+
+      const actions = document.createElement("span");
+      actions.className = "jkb-inline-anchor-history-actions";
+
+      const editItemBtn = document.createElement("button");
+      editItemBtn.type = "button";
+      editItemBtn.textContent = "Bewerk";
+      editItemBtn.addEventListener("click", () => {
+        loadFormForItem(item, current);
+        renderHistory();
+        textField.focus();
+      });
+
+      const delItemBtn = document.createElement("button");
+      delItemBtn.type = "button";
+      delItemBtn.textContent = "Wis";
+      delItemBtn.addEventListener("click", () => {
+        const nextStore = loadStore();
+        const updated = normalizeEntry(nextStore[key]);
+        updated.anchors = updated.anchors.filter((a) => a.id !== item.id);
+        nextStore[key] = updated;
+        saveStore(nextStore);
+        if (activeEditId === item.id) {
+          loadFormForItem(null, updated);
+        }
+        renderHistory();
+        renderCardLatestAnchors();
+      });
+
+      actions.appendChild(editItemBtn);
+      actions.appendChild(delItemBtn);
+      li.appendChild(span);
+      li.appendChild(actions);
+      historyList.appendChild(li);
+    });
+  }
 
   function commitInlineSave() {
     const cleanText = textField.value.trim();
@@ -1009,9 +1118,9 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
     }
     current.pageUpdatedAt = Date.now();
 
-    if (editItem) {
+    if (activeEditId) {
       current.anchors = current.anchors.map((a) =>
-        a.id === editItem.id
+        a.id === activeEditId
           ? { ...a, page: posNum, type: noteType, text: cleanText }
           : a
       );
@@ -1027,12 +1136,19 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
     current.anchors.sort((a, b) => a.page - b.page);
     freshStore[key] = current;
     saveStore(freshStore);
-    editor.remove();
+    loadFormForItem(null, current);
+    renderHistory();
     renderCardLatestAnchors();
     updateHeaderStatusLine();
   }
 
   saveBtn.addEventListener("click", commitInlineSave);
+  newBtn.addEventListener("click", () => {
+    const freshEntry = normalizeEntry(loadStore()[key]);
+    loadFormForItem(null, freshEntry);
+    renderHistory();
+    textField.focus();
+  });
   closeBtn.addEventListener("click", () => editor.remove());
 
   [posField, textField].forEach((inp) => {
@@ -1047,27 +1163,18 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
     });
   });
 
+  const initialItem = activeEditId
+    ? entry.anchors.find((a) => a.id === activeEditId) || null
+    : null;
+  loadFormForItem(initialItem, entry);
+  renderHistory();
+
+  editor.appendChild(historyList);
   editor.appendChild(posField);
   editor.appendChild(typeField);
   editor.appendChild(textField);
   editor.appendChild(saveBtn);
-
-  if (editItem) {
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.textContent = "Verwijderen";
-    delBtn.addEventListener("click", () => {
-      const freshStore = loadStore();
-      const current = normalizeEntry(freshStore[key]);
-      current.anchors = current.anchors.filter((a) => a.id !== editItem.id);
-      freshStore[key] = current;
-      saveStore(freshStore);
-      editor.remove();
-      renderCardLatestAnchors();
-    });
-    editor.appendChild(delBtn);
-  }
-
+  editor.appendChild(newBtn);
   editor.appendChild(closeBtn);
 
   const anchorLine = info.card.querySelector(".jkb-card-latest-anchor");
