@@ -90,6 +90,22 @@ function findEntryForBook(store, title, author) {
   return key ? normalizeEntry(store[key]) : normalizeEntry(null);
 }
 
+function resolveBestBookPage(cardPage, entry) {
+  const latest = getLatestAnchor(entry);
+  const storedPage =
+    entry?.lastTrackedPage != null && Number.isFinite(Number(entry.lastTrackedPage))
+      ? Number(entry.lastTrackedPage)
+      : null;
+
+  if (cardPage != null && cardPage > 0) return cardPage;
+  if (storedPage != null && storedPage > 0) return storedPage;
+  if (latest && latest.page > 0) return latest.page;
+  if (cardPage != null && cardPage >= 0) return cardPage;
+  if (storedPage != null && storedPage >= 0) return storedPage;
+  if (latest && latest.page >= 0) return latest.page;
+  return 0;
+}
+
 function ensureHighlightStyles() {
   if (document.getElementById("jkb-card-highlight-style")) return;
   const style = document.createElement("style");
@@ -178,6 +194,14 @@ function syncActiveCardPageTimestamps() {
     if (book.currentPage == null || book.currentPage < 0) return;
     const key = findEntryKeyForBook(store, book.title, book.author) || book.key;
     const current = normalizeEntry(store[key]);
+
+    if (
+      book.currentPage === 0 &&
+      current.lastTrackedPage != null &&
+      current.lastTrackedPage > 0
+    ) {
+      return;
+    }
 
     if (current.lastTrackedPage !== book.currentPage) {
       current.lastTrackedPage = book.currentPage;
@@ -347,9 +371,25 @@ function findBookFormContainer() {
   return heading.closest("dialog, form, section, div");
 }
 
+function hasCardBorderOrBackground(el) {
+  const style = window.getComputedStyle(el);
+  const borderTop = parseFloat(style.borderTopWidth) || 0;
+  const borderLeft = parseFloat(style.borderLeftWidth) || 0;
+  const bg = style.backgroundColor || "";
+  const hasSolidBg =
+    bg !== "" && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
+  return (borderTop >= 1 && borderLeft >= 1) || hasSolidBg;
+}
+
 function findCardContainer(triggerEl) {
+  let innerMatch = null;
   let card = triggerEl.parentElement;
+
   while (card && card !== document.body) {
+    if (card.querySelectorAll(".jkb-summary-jump-btn").length > 1) {
+      break;
+    }
+
     const headings = [...card.querySelectorAll("h1, h2, h3, h4, strong, b")];
     const hasTitle = headings.some((el) => {
       const t = el.textContent.trim();
@@ -361,10 +401,54 @@ function findCardContainer(triggerEl) {
         )
       );
     });
-    const multipleCards = card.querySelectorAll(".jkb-summary-jump-btn").length > 1;
-    if (multipleCards) return null;
-    if (hasTitle) return card;
+
+    if (hasTitle) {
+      if (!innerMatch) innerMatch = card;
+
+      const hasCover = Boolean(card.querySelector("img"));
+      if (
+        hasCover &&
+        (card.matches("article, li") || hasCardBorderOrBackground(card))
+      ) {
+        return card;
+      }
+      if (hasCover) {
+        innerMatch = card;
+      }
+    }
+
     card = card.parentElement;
+  }
+
+  return innerMatch;
+}
+
+function parsePageNumberFromCard(card, rawText) {
+  const numberInputs = [...card.querySelectorAll("input[type='number']")];
+  for (const input of numberInputs) {
+    if (input.closest(".jkb-inline-anchor-editor, .jkb-extra-fields")) continue;
+    const val = Number(input.value);
+    if (input.value !== "" && Number.isFinite(val) && val >= 0) {
+      return val;
+    }
+  }
+
+  const clone = card.cloneNode(true);
+  clone
+    .querySelectorAll(".jkb-card-latest-anchor, .jkb-inline-anchor-editor, .jkb-extra-fields")
+    .forEach((el) => el.remove());
+  const cleanText = clone.textContent || rawText || "";
+
+  const patterns = [
+    /(?:blz\.?|bladzijde|pagina|pag\.?)\s*:?\s*(\d+)/i,
+    /\bp\.\s*(\d+)/i,
+    /(\d+)\s*(?:\/|van)\s*\d+/i,
+  ];
+  for (const regex of patterns) {
+    const match = cleanText.match(regex);
+    if (match) {
+      return Number(match[1]);
+    }
   }
   return null;
 }
@@ -388,17 +472,13 @@ function extractBookFromCard(triggerEl) {
     const titleIdx = lines.findIndex((l) => l === title);
     if (titleIdx >= 0 && lines[titleIdx + 1]) {
       const candidate = lines[titleIdx + 1];
-      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|\d+)/i.test(candidate)) {
+      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|blz|\d+)/i.test(candidate)) {
         author = candidate;
       }
     }
   }
 
-  let currentPage = null;
-  const pageMatch = rawText.match(/(?:p\.|pagina)\s*(\d+)|(\d+)\s*\/\s*\d+/i);
-  if (pageMatch) {
-    currentPage = Number(pageMatch[1] || pageMatch[2]);
-  }
+  const currentPage = parsePageNumberFromCard(card, rawText);
 
   if (!title) return null;
   return { title, author, currentPage, card };
@@ -476,7 +556,8 @@ function renderCardLatestAnchors() {
 
     const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
     const entry = findEntryForBook(store, info.title, info.author);
-    const latest = getLatestAnchor(entry, info.currentPage);
+    const maxPage = info.currentPage != null && info.currentPage > 0 ? info.currentPage : null;
+    const latest = getLatestAnchor(entry, maxPage);
 
     if (!latest) {
       if (existingLine) existingLine.remove();
@@ -585,11 +666,7 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
     0,
     anchorToEdit
       ? anchorToEdit.page
-      : info.currentPage != null
-      ? info.currentPage
-      : existingEntry.lastTrackedPage != null
-      ? existingEntry.lastTrackedPage
-      : 0
+      : resolveBestBookPage(info.currentPage, existingEntry)
   );
 
   const editor = document.createElement("div");
@@ -819,23 +896,15 @@ function getMostRecentBookPageItem() {
 
   activeBooks.forEach((book, idx) => {
     const entry = findEntryForBook(store, book.title, book.author);
-    const latest = getLatestAnchor(entry, book.currentPage);
-    const page =
-      book.currentPage != null && book.currentPage >= 0
-        ? book.currentPage
-        : latest
-        ? latest.page
-        : entry.lastTrackedPage;
+    const page = resolveBestBookPage(book.currentPage, entry);
 
-    if (page != null && page >= 0) {
-      candidates.push({
-        title: book.title,
-        author: book.author,
-        page,
-        updatedAt: entry.pageUpdatedAt || 0,
-        order: idx,
-      });
-    }
+    candidates.push({
+      title: book.title,
+      author: book.author,
+      page,
+      updatedAt: entry.pageUpdatedAt || 0,
+      order: idx,
+    });
   });
 
   if (candidates.length === 0) {
@@ -847,18 +916,11 @@ function getMostRecentBookPageItem() {
       .map(([k, raw], idx) => {
         const [storedTitle, storedAuthor] = k.split("::");
         const entry = normalizeEntry(raw);
-        const latest = getLatestAnchor(entry);
-        const page =
-          entry.lastTrackedPage != null
-            ? entry.lastTrackedPage
-            : latest
-            ? latest.page
-            : null;
-        if (!storedTitle || page == null || page < 0) return null;
+        if (!storedTitle) return null;
         return {
           title: entry.displayTitle || formatDisplayLabel(storedTitle),
           author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
-          page,
+          page: resolveBestBookPage(null, entry),
           updatedAt: entry.pageUpdatedAt || 0,
           order: idx,
         };
@@ -866,11 +928,21 @@ function getMostRecentBookPageItem() {
       .filter(Boolean);
 
     if (storedCandidates.length === 0) return null;
-    storedCandidates.sort((a, b) => b.updatedAt - a.updatedAt || b.order - a.order);
+    storedCandidates.sort(
+      (a, b) =>
+        (b.page > 0 ? 1 : 0) - (a.page > 0 ? 1 : 0) ||
+        b.updatedAt - a.updatedAt ||
+        b.order - a.order
+    );
     return storedCandidates[0];
   }
 
-  candidates.sort((a, b) => b.updatedAt - a.updatedAt || b.order - a.order);
+  candidates.sort(
+    (a, b) =>
+      (b.page > 0 ? 1 : 0) - (a.page > 0 ? 1 : 0) ||
+      b.updatedAt - a.updatedAt ||
+      b.order - a.order
+  );
   return candidates[0];
 }
 
@@ -981,10 +1053,7 @@ function injectReviewShortcutButtons() {
         }
         const info = extractBookFromCard(btn);
         const entry = info ? findEntryForBook(loadStore(), info.title, info.author) : null;
-        const page =
-          info?.currentPage != null && info.currentPage >= 0
-            ? info.currentPage
-            : entry?.lastTrackedPage ?? 0;
+        const page = info ? resolveBestBookPage(info.currentPage, entry) : 0;
         const target = info
           ? { title: info.title, author: info.author, page }
           : null;
