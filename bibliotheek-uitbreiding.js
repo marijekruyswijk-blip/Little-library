@@ -1344,9 +1344,46 @@ function injectBookFormFields() {
   hydrateBook();
 }
 
+function findFilterTabsContainer() {
+  const allBooksTab = [...document.querySelectorAll("button, a, [role='tab']")].find(
+    (el) => /^alle boeken\b/i.test(el.textContent.trim())
+  );
+  if (!allBooksTab) return null;
+
+  let node = allBooksTab.parentElement;
+  while (node && node !== document.body) {
+    const text = node.textContent || "";
+    if (
+      /alle boeken/i.test(text) &&
+      (/aan het lezen/i.test(text) || /nog te lezen/i.test(text) || /gelezen/i.test(text))
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return allBooksTab.parentElement;
+}
+
+function placeOwnBookCard(card) {
+  const filterRow = findFilterTabsContainer();
+  if (filterRow && filterRow.parentElement) {
+    if (card.nextElementSibling !== filterRow) {
+      filterRow.parentElement.insertBefore(card, filterRow);
+    }
+    return;
+  }
+  if (!card.isConnected) {
+    document.body.prepend(card);
+  }
+}
+
 async function loadOwnBookRecommendation() {
   ensureExtensionStyles();
-  if (document.getElementById("jkbOwnBookCard")) return;
+  const existing = document.getElementById("jkbOwnBookCard");
+  if (existing) {
+    placeOwnBookCard(existing);
+    return;
+  }
   try {
     const res = await fetch("./aanbeveling-eigenboek.json", { cache: "no-cache" });
     if (!res.ok) return;
@@ -1359,7 +1396,7 @@ async function loadOwnBookRecommendation() {
       "aria-label",
       data.label || "Geschreven door de maker van deze app"
     );
-    card.style.margin = "1.25rem auto";
+    card.style.margin = "0.75rem 0 1rem";
     card.style.maxWidth = "720px";
     card.style.padding = "0.85rem 1rem";
     card.style.border = `1px solid ${LILAC_BORDER}`;
@@ -1402,7 +1439,7 @@ async function loadOwnBookRecommendation() {
       card.appendChild(link);
     }
 
-    document.body.appendChild(card);
+    placeOwnBookCard(card);
   } catch {
     // Stil overslaan als aanbeveling-eigenboek.json ontbreekt of niet leesbaar is
   }
@@ -1423,6 +1460,8 @@ function refreshEnhancements() {
     renderCardLatestAnchors();
     updateHeaderStatusLine();
     injectBookFormFields();
+    const ownBookCard = document.getElementById("jkbOwnBookCard");
+    if (ownBookCard) placeOwnBookCard(ownBookCard);
   } finally {
     isApplyingEnhancements = false;
   }
