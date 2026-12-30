@@ -1,4 +1,8 @@
 const STORAGE_KEY = "jkb_extra_v1";
+const LILAC_PURPLE = "#8b5cf6";
+const LILAC_GLOW = "rgba(167, 139, 250, 0.28)";
+const LILAC_BG = "rgba(196, 181, 253, 0.16)";
+const LILAC_BORDER = "rgba(139, 92, 246, 0.45)";
 
 function loadStore() {
   try {
@@ -92,17 +96,33 @@ function ensureHighlightStyles() {
   style.id = "jkb-card-highlight-style";
   style.textContent = `
     .jkb-card-highlighted {
-      outline: 3px solid #d97706 !important;
+      outline: 3px solid ${LILAC_PURPLE} !important;
       outline-offset: 3px !important;
-      box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.22) !important;
+      box-shadow: 0 0 0 6px ${LILAC_GLOW} !important;
       transition: outline-color 0.25s ease, box-shadow 0.25s ease !important;
     }
     .jkb-card-latest-anchor:hover {
       opacity: 1 !important;
       text-decoration: underline;
+      text-decoration-color: ${LILAC_PURPLE};
+    }
+    .jkb-pencil-icon {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: -0.15em;
+      margin-right: 0.3rem;
+      color: ${LILAC_PURPLE};
     }
   `;
   document.head.appendChild(style);
+}
+
+function createPencilIconElement() {
+  const span = document.createElement("span");
+  span.className = "jkb-pencil-icon";
+  span.setAttribute("aria-hidden", "true");
+  span.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
+  return span;
 }
 
 let highlightClearTimer = null;
@@ -464,12 +484,15 @@ function renderCardLatestAnchors() {
     }
 
     const label = latest.type === "personage" ? "Personage" : "Ankerzin";
-    const text = `✏️ p. ${latest.page} · ${label}: ${latest.text}`;
+    const text = `p. ${latest.page} · ${label}: ${latest.text}`;
 
     if (existingLine) {
       existingLine.dataset.anchorId = latest.id;
-      if (existingLine.textContent !== text) {
-        existingLine.textContent = text;
+      if (existingLine.dataset.anchorText !== text) {
+        existingLine.dataset.anchorText = text;
+        existingLine.textContent = "";
+        existingLine.appendChild(createPencilIconElement());
+        existingLine.appendChild(document.createTextNode(text));
         existingLine.title = `${text} (klik om te bewerken of verwijderen)`;
       }
       return;
@@ -478,13 +501,15 @@ function renderCardLatestAnchors() {
     const line = document.createElement("p");
     line.className = "jkb-card-latest-anchor";
     line.dataset.anchorId = latest.id;
-    line.textContent = text;
+    line.dataset.anchorText = text;
+    line.appendChild(createPencilIconElement());
+    line.appendChild(document.createTextNode(text));
     line.title = `${text} (klik om te bewerken of verwijderen)`;
     line.setAttribute("role", "button");
     line.tabIndex = 0;
     line.style.margin = "0.35rem 0 0";
     line.style.fontSize = "0.85rem";
-    line.style.opacity = "0.85";
+    line.style.opacity = "0.9";
     line.style.whiteSpace = "nowrap";
     line.style.overflow = "hidden";
     line.style.textOverflow = "ellipsis";
@@ -572,9 +597,9 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   editor.dataset.editAnchorId = anchorToEdit ? anchorToEdit.id : "";
   editor.style.marginTop = "0.45rem";
   editor.style.padding = "0.5rem";
-  editor.style.border = "1px solid rgba(127,127,127,0.35)";
+  editor.style.border = `1px solid ${LILAC_BORDER}`;
   editor.style.borderRadius = "6px";
-  editor.style.background = "rgba(127,127,127,0.08)";
+  editor.style.background = LILAC_BG;
   editor.style.display = "flex";
   editor.style.gap = "0.35rem";
   editor.style.flexWrap = "wrap";
@@ -861,9 +886,9 @@ function showTopBarRecapNotice(anchorBtn, targetItem = null) {
   notice.style.margin = "0.6rem auto";
   notice.style.maxWidth = "720px";
   notice.style.padding = "0.75rem 0.9rem";
-  notice.style.border = "1px solid rgba(127,127,127,0.35)";
+  notice.style.border = `1px solid ${LILAC_BORDER}`;
   notice.style.borderRadius = "8px";
-  notice.style.background = "rgba(127,127,127,0.1)";
+  notice.style.background = LILAC_BG;
   notice.style.fontSize = "0.92rem";
 
   const header = document.createElement("div");
@@ -1036,7 +1061,7 @@ function injectBookFormFields() {
       </div>
       <div
         id="jkbLatestAnchorBanner"
-        style="display:none;margin:0.5rem 0;padding:0.55rem 0.7rem;border-left:3px solid currentColor;background:rgba(127,127,127,0.12);border-radius:4px;font-size:0.92rem;"
+        style="display:none;margin:0.5rem 0;padding:0.55rem 0.7rem;border-left:3px solid ${LILAC_PURPLE};background:${LILAC_BG};border-radius:4px;font-size:0.92rem;"
       ></div>
       <ul id="jkbAnchorList" style="margin:0.5rem 0;padding-left:1.2rem;"></ul>
       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
