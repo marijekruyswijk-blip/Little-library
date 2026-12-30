@@ -606,11 +606,12 @@
     <div class="privacy-copy">
       <h3>Privacyverklaring</h3>
       <p><strong>Beheerder:</strong> Marije Kruyswijk, bereikbaar via Kruyswijkmarije@gmail.com.</p>
-      <p><strong>Welke gegevens:</strong> Bij het aanmaken van een account slaan wij je e-mailadres, een versleuteld wachtwoord (via Supabase Auth) en je eigen boekenlijst (titels, auteurs, genres, status, pagina's, favorieten, beoordelingen, reviews en omslag-URL's) op.</p>
-      <p><strong>Waarom en grondslag:</strong> Uitsluitend om je account te beveiligen en jouw persoonlijke boekenlijst op meerdere apparaten te bewaren (uitvoering van de dienst). Er worden geen advertentie- of analysetrackers gebruikt; alleen functionele browseropslag voor je inlogsessie.</p>
+<p><strong>Welke gegevens:</strong> Bij het aanmaken van een account slaan wij je e-mailadres, een versleuteld wachtwoord (via Supabase Auth) en je eigen boekenlijst (titels, auteurs, genres, status, pagina's, favorieten, beoordelingen, reviews en omslag-URL's) op. Optionele extra notities (waarom een boek op je lijst staat, stemming en je eigen pagina-samenvattingen bij <em>Waar was ik ook alweer?</em>) worden alleen lokaal in je eigen browser bewaard.</p>
+<p><strong>Waarom en grondslag:</strong> Uitsluitend om je account te beveiligen, jouw persoonlijke boekenlijst op meerdere apparaten te bewaren en je eigen leesnotities op dit apparaat terug te tonen (uitvoering van de dienst). Er worden geen advertentie- of analysetrackers gebruikt; alleen functionele browseropslag voor je inlogsessie en je lokale leesnotities.</p>
       <p><strong>Externe diensten:</strong> Accounts en boekenlijsten worden opgeslagen bij Supabase (in de gekozen projectregio). De website zelf draait via GitHub Pages of Vercel. Alleen wanneer je zelf op <em>Zoek</em> klikt, wordt je zoekterm naar Open Library gestuurd om boekgegevens en omslagen op te halen.</p>
-      <p><strong>Bewaartermijn:</strong> Je gegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist.</p>
-      <p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Exporteren</em>. Wil je je account en alle gegevens laten verwijderen of een vraag stellen, mail dan naar Kruyswijkmarije@gmail.com. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
+<p><strong>Bewaartermijn:</strong> Je accountgegevens blijven bewaard zolang je account actief is. Verwijderen we je account, dan wordt ook je gekoppelde boekenlijst automatisch gewist. Lokale leesnotities blijven alleen in je eigen browser staan totdat je ze zelf per regel verwijdert of je browsergegevens wist.</p>
+
+<p><strong>Inzage en verwijderen:</strong> Je kunt je boekenlijst altijd zelf downloaden via <em>Exporteren</em>, en je lokale leesnotities via <em>Notities exporteren (JSON)</em>. Wil je je account en alle opgeslagen accountgegevens laten verwijderen of een vraag stellen, mail dan naar Kruyswijkmarije@gmail.com. Je hebt ook het recht om een klacht in te dienen bij de Autoriteit Persoonsgegevens.</p>
     </div>
     <button type="button" class="p" onclick="document.getElementById('priv').close()" style="width:100%;margin-top:8px">Sluiten</button>
   </dialog>
@@ -1625,6 +1626,8 @@
     if (session?.user?.id) {
       pullFromSupabase();
     }
+  <script type="module" src="./bibliotheek-uitbreiding.js"></script>
+</body>
   </script>
 </body>
 </html>

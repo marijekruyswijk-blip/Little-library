@@ -116,6 +116,26 @@ function findFieldByLabel(container, labelPart) {
   return match.querySelector("input, select, textarea") || match.nextElementSibling;
 }
 
+function findBookFormContainer() {
+  const heading = [...document.querySelectorAll("h1, h2, h3, h4")].find(
+    (el) => el.textContent.trim().toLowerCase() === "boek toevoegen"
+  );
+  if (!heading) return null;
+
+  let node = heading.parentElement;
+  while (node && node !== document.body) {
+    const hasSave = [...node.querySelectorAll("button")].some(
+      (btn) => btn.textContent.trim().toLowerCase() === "opslaan"
+    );
+    const hasPage = [...node.querySelectorAll("label")].some((el) =>
+      el.textContent.toLowerCase().includes("huidige pagina")
+    );
+    if (hasSave && hasPage) return node;
+    node = node.parentElement;
+  }
+  return heading.closest("dialog, form, section, div");
+}
+
 function openAnchorBoxAndFocus() {
   const box = document.getElementById("jkbAnchorBox");
   if (!box) return false;
@@ -140,8 +160,6 @@ function findEditButtonInCard(card) {
 }
 
 function jumpToSummaryFromCard(reviewBtn) {
-  if (openAnchorBoxAndFocus()) return;
-
   const card = reviewBtn.closest("article, li, section, div");
   const editBtn = card ? findEditButtonInCard(card) : null;
   if (editBtn) {
@@ -187,12 +205,8 @@ function injectReviewShortcutButtons() {
 }
 
 function injectBookFormFields() {
-  const heading = [...document.querySelectorAll("h1, h2, h3, h4")].find(
-    (el) => el.textContent.trim().toLowerCase() === "boek toevoegen"
-  );
-  if (!heading) return;
-
-  const container = heading.closest("form, dialog, section, div") || document.body;
+  const container = findBookFormContainer();
+  if (!container) return;
   if (container.querySelector("#jkbSourceNote")) return;
 
   const saveButton = [...container.querySelectorAll("button")].find(
