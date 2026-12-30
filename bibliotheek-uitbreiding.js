@@ -86,27 +86,6 @@ function findEntryForBook(store, title, author) {
   return key ? normalizeEntry(store[key]) : normalizeEntry(null);
 }
 
-function recordBookPageUpdate(title, author, page, forceTimestamp = false) {
-  const key = makeBookKey(title, author);
-  if (key === "::") return;
-  const numericPage = Number(page);
-  if (!Number.isFinite(numericPage) || numericPage <= 0) return;
-
-  const store = loadStore();
-  const current = normalizeEntry(store[key]);
-  const changed = current.lastTrackedPage !== numericPage;
-
-  if (!changed && !forceTimestamp && current.pageUpdatedAt > 0) return;
-
-  current.lastTrackedPage = numericPage;
-  current.pageUpdatedAt = Date.now();
-  if (title && title.trim()) current.displayTitle = title.trim();
-  if (author && author.trim()) current.displayAuthor = author.trim();
-
-  store[key] = current;
-  saveStore(store);
-}
-
 function syncActiveCardPageTimestamps() {
   const activeBooks = getKnownBooks();
   if (activeBooks.length === 0) return;
@@ -115,7 +94,7 @@ function syncActiveCardPageTimestamps() {
   let dirty = false;
 
   activeBooks.forEach((book, idx) => {
-    if (book.currentPage == null || book.currentPage <= 0) return;
+    if (book.currentPage == null || book.currentPage < 0) return;
     const key = findEntryKeyForBook(store, book.title, book.author) || book.key;
     const current = normalizeEntry(store[key]);
 
@@ -543,6 +522,75 @@ function jumpToSummaryFromCard(triggerBtn) {
   }, 50);
 }
 
+function findHeaderStatusElement() {
+  const marked = document.querySelector("[data-jkb-header-status='1']");
+  if (marked && marked.isConnected) return marked;
+
+  const headerLines = [
+    ...document.querySelectorAll("header p, header div, header span, nav p, p, div, span"),
+  ];
+  for (const el of headerLines) {
+    if (el.closest(".jkb-extra-fields, #jkbTopbarRecapNotice")) continue;
+    if (el.children.length > 2) continue;
+    const text = (el.textContent || "").trim();
+    if (!text || text.length > 160) continue;
+    if (/^(.+?)\s+[—–-]\s+pagina\s+(\d+)(?:\s+van\s+(\d+))?$/i.test(text)) {
+      el.dataset.jkbHeaderStatus = "1";
+      return el;
+    }
+  }
+  return null;
+}
+
+function getHeaderStatusBookItem() {
+  const el = findHeaderStatusElement();
+  if (!el) return null;
+  const text = (el.textContent || "").trim();
+  const match = text.match(/^(.+?)\s+[—–-]\s+pagina\s+(\d+)(?:\s+van\s+(\d+))?$/i);
+  if (!match) return null;
+  return {
+    title: match[1].trim(),
+    author: "",
+    page: Number(match[2]),
+    totalPages: match[3] != null ? Number(match[3]) : null,
+  };
+}
+
+function updateHeaderStatusLine(overrideTitle = null, overridePage = null, overrideTotal = null) {
+  const el = findHeaderStatusElement();
+  if (!el) return;
+
+  const currentParsed = getHeaderStatusBookItem();
+  const recent =
+    overrideTitle != null && overridePage != null
+      ? {
+          title: overrideTitle.trim(),
+          page: Math.max(0, Number(overridePage) || 0),
+          totalPages: overrideTotal,
+        }
+      : getMostRecentBookPageItem();
+
+  if (!recent || !recent.title) return;
+
+  let total = recent.totalPages ?? null;
+  if (
+    total == null &&
+    currentParsed &&
+    currentParsed.title.trim().toLowerCase() === recent.title.trim().toLowerCase()
+  ) {
+    total = currentParsed.totalPages;
+  }
+
+  const nextText =
+    total != null && total > 0
+      ? `${recent.title} — pagina ${recent.page} van ${total}`
+      : `${recent.title} — pagina ${recent.page}`;
+
+  if (el.textContent.trim() !== nextText) {
+    el.textContent = nextText;
+  }
+}
+
 function getMostRecentBookPageItem() {
   syncActiveCardPageTimestamps();
   const store = loadStore();
@@ -553,13 +601,13 @@ function getMostRecentBookPageItem() {
     const entry = findEntryForBook(store, book.title, book.author);
     const latest = getLatestAnchor(entry, book.currentPage);
     const page =
-      book.currentPage != null && book.currentPage > 0
+      book.currentPage != null && book.currentPage >= 0
         ? book.currentPage
         : latest
         ? latest.page
-        : null;
+        : entry.lastTrackedPage;
 
-    if (page != null && page > 0) {
+    if (page != null && page >= 0) {
       candidates.push({
         title: book.title,
         author: book.author,
@@ -570,7 +618,38 @@ function getMostRecentBookPageItem() {
     }
   });
 
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {
+    const headerFallback = getHeaderStatusBookItem();
+    if (headerFallback) return headerFallback;
+
+    const storedCandidates = Object.entries(store)
+      .filter(([k]) => k.includes("::"))
+      .map(([k, raw], idx) => {
+        const [storedTitle, storedAuthor] = k.split("::");
+        const entry = normalizeEntry(raw);
+        const latest = getLatestAnchor(entry);
+        const page =
+          entry.lastTrackedPage != null
+            ? entry.lastTrackedPage
+            : latest
+            ? latest.page
+            : null;
+        if (!storedTitle || page == null || page < 0) return null;
+        return {
+          title: entry.displayTitle || formatDisplayLabel(storedTitle),
+          author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
+          page,
+          updatedAt: entry.pageUpdatedAt || 0,
+          order: idx,
+        };
+      })
+      .filter(Boolean);
+
+    if (storedCandidates.length === 0) return null;
+    storedCandidates.sort((a, b) => b.updatedAt - a.updatedAt || b.order - a.order);
+    return storedCandidates[0];
+  }
+
   candidates.sort((a, b) => b.updatedAt - a.updatedAt || b.order - a.order);
   return candidates[0];
 }
@@ -770,6 +849,8 @@ function injectBookFormFields() {
   const titleInput = findFieldByLabel(container, "titel");
   const authorInput = findFieldByLabel(container, "auteur");
   const pageInput = findFieldByLabel(container, "huidige pagina");
+  const totalPagesInput =
+    findFieldByLabel(container, "totaal") || findFieldByLabel(container, "pagina's");
   const bookPicker = wrapper.querySelector("#jkbBookPicker");
   const latestBanner = wrapper.querySelector("#jkbLatestAnchorBanner");
   const anchorBox = wrapper.querySelector("#jkbAnchorBox");
@@ -823,7 +904,7 @@ function injectBookFormFields() {
     if (!book) return;
     if (titleInput && book.title) setInputValue(titleInput, book.title);
     if (authorInput && book.author) setInputValue(authorInput, book.author);
-    if (pageInput && book.currentPage != null && Number(book.currentPage) > 0) {
+    if (pageInput && book.currentPage != null && Number(book.currentPage) >= 0) {
       setInputValue(pageInput, book.currentPage);
     }
   }
@@ -970,6 +1051,7 @@ function injectBookFormFields() {
     const store = loadStore();
     const current = normalizeEntry(store[key]);
 
+    const resolvedTitle = titleInput?.value?.trim() || current.displayTitle || key.split("::")[0];
     if (titleInput?.value?.trim()) {
       current.displayTitle = titleInput.value.trim();
     }
@@ -993,12 +1075,15 @@ function injectBookFormFields() {
     }
 
     current.anchors.sort((a, b) => a.page - b.page);
-    if (targetPage > 0) {
+    if (targetPage >= 0) {
       current.lastTrackedPage = targetPage;
       current.pageUpdatedAt = Date.now();
     }
     store[key] = current;
     saveStore(store);
+    const parsedTotal =
+      totalPagesInput && totalPagesInput.value !== "" ? Number(totalPagesInput.value) : null;
+    updateHeaderStatusLine(resolvedTitle, targetPage, parsedTotal);
     populateBookPicker();
     resetEditor();
     renderAnchors();
@@ -1014,6 +1099,7 @@ function injectBookFormFields() {
     const current = normalizeEntry(store[key]);
     current.sourceNote = sourceInput.value.trim();
     current.savedMood = moodSelect.value;
+    const resolvedTitle = titleInput?.value?.trim() || current.displayTitle || key.split("::")[0];
     if (titleInput?.value?.trim()) {
       current.displayTitle = titleInput.value.trim();
     }
@@ -1021,9 +1107,12 @@ function injectBookFormFields() {
       current.displayAuthor = authorInput.value.trim();
     }
     const numericPage = Number(pageInput?.value);
-    if (Number.isFinite(numericPage) && numericPage > 0) {
+    if (Number.isFinite(numericPage) && numericPage >= 0) {
       current.lastTrackedPage = numericPage;
       current.pageUpdatedAt = Date.now();
+      const parsedTotal =
+        totalPagesInput && totalPagesInput.value !== "" ? Number(totalPagesInput.value) : null;
+      updateHeaderStatusLine(resolvedTitle, numericPage, parsedTotal);
     }
     store[key] = current;
     saveStore(store);
@@ -1049,6 +1138,7 @@ function injectBookFormFields() {
       saveStore(merged);
       populateBookPicker();
       hydrateBook();
+      updateHeaderStatusLine();
       renderCardLatestAnchors();
       transferStatus.textContent = "Notities samengevoegd en geladen.";
     } catch {
@@ -1092,6 +1182,7 @@ function refreshEnhancements() {
     injectReviewShortcutButtons();
     bindCardDeleteButtons();
     syncActiveCardPageTimestamps();
+    updateHeaderStatusLine();
     renderCardLatestAnchors();
     injectBookFormFields();
   } finally {
