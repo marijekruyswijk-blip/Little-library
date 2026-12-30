@@ -91,6 +91,31 @@ function ensureExtensionStyles() {
       border-color: #5c54a4;
       color: #ffffff;
     }
+    .jkb-audio-progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin: 0.35rem 0 0;
+    }
+    .jkb-audio-progress-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(92, 84, 164, 0.14);
+      overflow: hidden;
+    }
+    .jkb-audio-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: #5c54a4;
+      transition: width 0.2s ease;
+    }
+    .jkb-audio-progress-pct {
+      font-size: 0.8rem;
+      color: #4b4856;
+      min-width: 2.5rem;
+      text-align: right;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1080,7 +1105,21 @@ function syncCardNativePageDisplay(card, isAudio) {
       el.children.length === 0 &&
       /^(?:pagina|van|p\.|pag\.|blz\.|bladzijde|\d+\s*%)$/i.test(rowText);
 
-    if (!isPageProgressRow && !isNumericInput && !isLeafText) return;
+    const rect = el.getBoundingClientRect();
+    const isNativeProgressBar =
+      el.tagName === "DIV" &&
+      !el.classList.contains("jkb-audio-progress-wrap") &&
+      !el.classList.contains("jkb-audio-progress-track") &&
+      !el.classList.contains("jkb-audio-progress-fill") &&
+      el.textContent.trim() === "" &&
+      rect.height >= 2 &&
+      rect.height <= 12 &&
+      rect.width >= 80 &&
+      !el.querySelector("button, input, img");
+
+    if (!isPageProgressRow && !isNumericInput && !isLeafText && !isNativeProgressBar) {
+      return;
+    }
 
     if (isAudio) {
       if (el.dataset.jkbHiddenPageUi !== "1") {
@@ -1111,10 +1150,17 @@ function renderCardLatestAnchors() {
     syncCardNativePageDisplay(info.card, isAudioCard);
 
     const existingAudio = info.card.querySelector(".jkb-card-audio-progress");
+    const existingBar = info.card.querySelector(".jkb-audio-progress-wrap");
     if (isAudioCard) {
+      const listened = Math.max(0, Number(entry.listenedMinutes) || 0);
+      const total =
+        entry.totalMinutes != null && Number(entry.totalMinutes) > 0
+          ? Number(entry.totalMinutes)
+          : null;
+      const pct = total ? Math.min(100, Math.round((listened / total) * 100)) : 0;
 
       const audioText = formatAudioProgressLabel(
-        entry.listenedMinutes ?? 0,
+        listened,
         entry.totalMinutes,
         entry.playbackSpeed
       );
@@ -1122,10 +1168,23 @@ function renderCardLatestAnchors() {
       audioLine.className = "jkb-card-audio-progress";
       audioLine.textContent = audioText;
       if (!existingAudio) {
-        actionRow.insertAdjacentElement("afterend", audioLine);
+        actionRow.insertAdjacentElement("beforebegin", audioLine);
       }
-    } else if (existingAudio) {
-      existingAudio.remove();
+
+      const barWrap = existingBar || document.createElement("div");
+      barWrap.className = "jkb-audio-progress-wrap";
+      barWrap.innerHTML =
+        '<div class="jkb-audio-progress-track"><div class="jkb-audio-progress-fill" style="width:' +
+        pct +
+        '%"></div></div><span class="jkb-audio-progress-pct">' +
+        pct +
+        "%</span>";
+      if (!existingBar) {
+        audioLine.insertAdjacentElement("afterend", barWrap);
+      }
+    } else {
+      if (existingAudio) existingAudio.remove();
+      if (existingBar) existingBar.remove();
     }
 
     const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
@@ -1177,8 +1236,15 @@ function renderCardLatestAnchors() {
           toggleInlineAnchorEditor(btn, line.dataset.anchorId);
         }
       });
-      const anchorHost = info.card.querySelector(".jkb-card-audio-progress") || actionRow;
-      anchorHost.insertAdjacentElement("afterend", line);
+      const anchorHost =
+        info.card.querySelector(".jkb-audio-progress-wrap") ||
+        info.card.querySelector(".jkb-card-audio-progress") ||
+        actionRow;
+anchorHost.insertAdjacentElement(
+  anchorHost === actionRow ? "beforebegin" : "afterend",
+  line
+);
+
     }
   });
 }
