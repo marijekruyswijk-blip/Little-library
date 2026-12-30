@@ -138,6 +138,16 @@ function exportExtraNotes() {
   URL.revokeObjectURL(url);
 }
 
+function isElementVisible(el) {
+  if (!el || !el.isConnected) return false;
+  if (el.closest(".hidden, [hidden]")) return false;
+  const dialog = el.closest("dialog");
+  if (dialog && !dialog.open) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  return el.getClientRects().length > 0;
+}
+
 function setInputValue(input, value) {
   if (!input || value == null) return;
   const proto = Object.getPrototypeOf(input);
@@ -370,7 +380,7 @@ let pendingPrefill = null;
 
 function openAnchorBoxAndFocus() {
   const box = document.getElementById("jkbAnchorBox");
-  if (!box) return false;
+  if (!box || !isElementVisible(box)) return false;
   box.open = true;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
   const textInput = document.getElementById("jkbAnchorText");
@@ -393,7 +403,8 @@ function findEditButtonInCard(card) {
 }
 
 function openAddBookFormIfNeeded() {
-  if (findBookFormContainer()) return;
+  const container = findBookFormContainer();
+  if (container && isElementVisible(container)) return;
   const addBtn = [...document.querySelectorAll("button")].find((btn) =>
     btn.textContent.toLowerCase().includes("boek toevoegen")
   );
