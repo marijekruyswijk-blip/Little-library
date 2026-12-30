@@ -63,6 +63,9 @@ function ensureExtensionStyles() {
       gap: 0.75rem;
       font-size: 0.95rem;
     }
+    #jkbOwnBookCard {
+      box-sizing: border-box;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1364,17 +1367,57 @@ function findFilterTabsContainer() {
   return allBooksTab.parentElement;
 }
 
+function syncOwnBookCardDimensions(card) {
+  if (!card || !card.isConnected) return;
+
+  const firstJumpBtn = document.querySelector(".jkb-summary-jump-btn");
+  const sampleBookCard = firstJumpBtn ? findCardContainer(firstJumpBtn) : null;
+  const filterRow = findFilterTabsContainer();
+  const referenceEl = sampleBookCard || filterRow;
+
+  if (!referenceEl) {
+    card.style.width = "100%";
+    card.style.maxWidth = "none";
+    card.style.margin = "0.75rem 0 1rem";
+    return;
+  }
+
+  const refRect = referenceEl.getBoundingClientRect();
+  const parentRect = card.parentElement ? card.parentElement.getBoundingClientRect() : null;
+
+  if (refRect.width > 0) {
+    card.style.width = `${Math.round(refRect.width)}px`;
+    card.style.maxWidth = "100%";
+  } else {
+    card.style.width = "100%";
+    card.style.maxWidth = "none";
+  }
+
+  if (parentRect && refRect.width > 0) {
+    const leftOffset = Math.max(0, Math.round(refRect.left - parentRect.left));
+    card.style.marginLeft = `${leftOffset}px`;
+    card.style.marginRight = "0";
+  } else {
+    card.style.marginLeft = "0";
+    card.style.marginRight = "0";
+  }
+  card.style.marginTop = "0.75rem";
+  card.style.marginBottom = "1rem";
+}
+
 function placeOwnBookCard(card) {
   const filterRow = findFilterTabsContainer();
   if (filterRow && filterRow.parentElement) {
     if (card.nextElementSibling !== filterRow) {
       filterRow.parentElement.insertBefore(card, filterRow);
     }
+    syncOwnBookCardDimensions(card);
     return;
   }
   if (!card.isConnected) {
     document.body.prepend(card);
   }
+  syncOwnBookCardDimensions(card);
 }
 
 async function loadOwnBookRecommendation() {
@@ -1396,8 +1439,6 @@ async function loadOwnBookRecommendation() {
       "aria-label",
       data.label || "Geschreven door de maker van deze app"
     );
-    card.style.margin = "0.75rem 0 1rem";
-    card.style.maxWidth = "720px";
     card.style.padding = "0.85rem 1rem";
     card.style.border = `1px solid ${LILAC_BORDER}`;
     card.style.borderRadius = "8px";
@@ -1478,6 +1519,10 @@ function scheduleRefresh() {
 function startObserver() {
   refreshEnhancements();
   loadOwnBookRecommendation();
+  window.addEventListener("resize", () => {
+    const ownBookCard = document.getElementById("jkbOwnBookCard");
+    if (ownBookCard) syncOwnBookCardDimensions(ownBookCard);
+  });
   const observer = new MutationObserver(scheduleRefresh);
   observer.observe(document.body, { childList: true, subtree: true });
 }
