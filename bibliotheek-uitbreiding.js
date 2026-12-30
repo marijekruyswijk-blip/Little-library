@@ -1,8 +1,95 @@
 const STORAGE_KEY = "jkb_extra_v1";
 const LILAC_PURPLE = "#8b5cf6";
-const LILAC_GLOW = "rgba(167, 139, 250, 0.28)";
-const LILAC_BG = "rgba(196, 181, 253, 0.16)";
 const LILAC_BORDER = "rgba(139, 92, 246, 0.45)";
+const LILAC_BG = "rgba(196, 181, 253, 0.16)";
+const LILAC_GLOW = "rgba(167, 139, 250, 0.28)";
+
+function ensureExtensionStyles() {
+  if (document.getElementById("jkbExtensionStyles")) return;
+  const style = document.createElement("style");
+  style.id = "jkbExtensionStyles";
+  style.textContent = `
+    .jkb-card-highlighted {
+      outline: 3px solid ${LILAC_PURPLE} !important;
+      outline-offset: 2px !important;
+      box-shadow: 0 0 0 6px ${LILAC_GLOW} !important;
+      border-radius: 12px !important;
+      transition: box-shadow 0.2s ease, outline-color 0.2s ease;
+    }
+    .jkb-card-latest-anchor {
+      margin: 0.35rem 0 0;
+      font-size: 0.85rem;
+      opacity: 0.92;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .jkb-card-latest-anchor:hover {
+      text-decoration: underline;
+      text-decoration-color: ${LILAC_PURPLE};
+    }
+    .jkb-pencil-icon {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 14px;
+      color: ${LILAC_PURPLE};
+    }
+    .jkb-inline-anchor-editor {
+      margin-top: 0.5rem;
+      padding: 0.6rem;
+      border: 1px solid ${LILAC_BORDER};
+      border-radius: 8px;
+      background: ${LILAC_BG};
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    #jkbTopbarRecapNotice {
+      margin: 0.75rem auto;
+      max-width: 720px;
+      padding: 0.7rem 0.9rem;
+      border: 1px solid ${LILAC_BORDER};
+      border-left: 4px solid ${LILAC_PURPLE};
+      border-radius: 8px;
+      background: ${LILAC_BG};
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.95rem;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function createPencilIconElement() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("jkb-pencil-icon");
+
+  const p1 = document.createElementNS(svgNS, "path");
+  p1.setAttribute("d", "M12 20h9");
+  const p2 = document.createElementNS(svgNS, "path");
+  p2.setAttribute(
+    "d",
+    "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"
+  );
+  svg.appendChild(p1);
+  svg.appendChild(p2);
+  return svg;
+}
 
 function loadStore() {
   try {
@@ -57,7 +144,7 @@ function normalizeEntry(raw) {
       raw?.lastTrackedPage != null && Number.isFinite(Number(raw.lastTrackedPage))
         ? Math.max(0, Number(raw.lastTrackedPage))
         : null,
-    pageUpdatedAt: Math.max(0, Number(raw?.pageUpdatedAt) || 0),
+    pageUpdatedAt: Number(raw?.pageUpdatedAt) || 0,
     anchors,
   };
 }
@@ -69,151 +156,19 @@ function getLatestAnchor(entry, maxPage = null) {
   return valid.length > 0 ? valid[valid.length - 1] : null;
 }
 
-function findEntryKeyForBook(store, title, author) {
-  const exactKey = makeBookKey(title, author);
-  if (store[exactKey]) return exactKey;
-
-  const cleanTitle = (title || "").trim().toLowerCase();
-  if (!cleanTitle) return null;
-
-  return (
-    Object.keys(store).find((key) => {
-      if (!key.includes("::")) return false;
-      const [storedTitle] = key.split("::");
-      return storedTitle === cleanTitle;
-    }) || null
-  );
-}
-
 function findEntryForBook(store, title, author) {
-  const key = findEntryKeyForBook(store, title, author);
-  return key ? normalizeEntry(store[key]) : normalizeEntry(null);
-}
-
-function resolveBestBookPage(cardPage, entry) {
-  const latest = getLatestAnchor(entry);
-  const storedPage =
-    entry?.lastTrackedPage != null && Number.isFinite(Number(entry.lastTrackedPage))
-      ? Number(entry.lastTrackedPage)
-      : null;
-
-  if (cardPage != null && cardPage > 0) return cardPage;
-  if (storedPage != null && storedPage > 0) return storedPage;
-  if (latest && latest.page > 0) return latest.page;
-  if (cardPage != null && cardPage >= 0) return cardPage;
-  if (storedPage != null && storedPage >= 0) return storedPage;
-  if (latest && latest.page >= 0) return latest.page;
-  return 0;
-}
-
-function ensureHighlightStyles() {
-  if (document.getElementById("jkb-card-highlight-style")) return;
-  const style = document.createElement("style");
-  style.id = "jkb-card-highlight-style";
-  style.textContent = `
-    .jkb-card-highlighted {
-      outline: 3px solid ${LILAC_PURPLE} !important;
-      outline-offset: 3px !important;
-      box-shadow: 0 0 0 6px ${LILAC_GLOW} !important;
-      transition: outline-color 0.25s ease, box-shadow 0.25s ease !important;
-    }
-    .jkb-card-latest-anchor:hover {
-      opacity: 1 !important;
-      text-decoration: underline;
-      text-decoration-color: ${LILAC_PURPLE};
-    }
-    .jkb-pencil-icon {
-      display: inline-flex;
-      align-items: center;
-      vertical-align: -0.15em;
-      margin-right: 0.3rem;
-      color: ${LILAC_PURPLE};
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function createPencilIconElement() {
-  const span = document.createElement("span");
-  span.className = "jkb-pencil-icon";
-  span.setAttribute("aria-hidden", "true");
-  span.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
-  return span;
-}
-
-let highlightClearTimer = null;
-
-function clearCardHighlights() {
-  document.querySelectorAll(".jkb-card-highlighted").forEach((el) => {
-    el.classList.remove("jkb-card-highlighted");
-  });
-  if (highlightClearTimer != null) {
-    clearTimeout(highlightClearTimer);
-    highlightClearTimer = null;
-  }
-}
-
-function highlightBookCard(title, author) {
-  ensureHighlightStyles();
-  clearCardHighlights();
+  const exactKey = makeBookKey(title, author);
+  if (store[exactKey]) return normalizeEntry(store[exactKey]);
 
   const cleanTitle = (title || "").trim().toLowerCase();
-  if (!cleanTitle) return null;
+  if (!cleanTitle) return normalizeEntry(null);
 
-  const targetKey = makeBookKey(title, author);
-  const cardInfos = [...document.querySelectorAll(".jkb-summary-jump-btn")]
-    .map((btn) => extractBookFromCard(btn))
-    .filter((info) => info && info.card);
-
-  const match =
-    cardInfos.find((info) => makeBookKey(info.title, info.author) === targetKey) ||
-    cardInfos.find((info) => info.title.trim().toLowerCase() === cleanTitle) ||
-    null;
-
-  if (!match) return null;
-
-  match.card.classList.add("jkb-card-highlighted");
-  match.card.scrollIntoView({ behavior: "smooth", block: "center" });
-
-  highlightClearTimer = setTimeout(() => {
-    match.card.classList.remove("jkb-card-highlighted");
-    highlightClearTimer = null;
-  }, 5000);
-
-  return match.card;
-}
-
-function syncActiveCardPageTimestamps() {
-  const activeBooks = getKnownBooks();
-  if (activeBooks.length === 0) return;
-
-  const store = loadStore();
-  let dirty = false;
-
-  activeBooks.forEach((book, idx) => {
-    if (book.currentPage == null || book.currentPage < 0) return;
-    const key = findEntryKeyForBook(store, book.title, book.author) || book.key;
-    const current = normalizeEntry(store[key]);
-
-    if (
-      book.currentPage === 0 &&
-      current.lastTrackedPage != null &&
-      current.lastTrackedPage > 0
-    ) {
-      return;
-    }
-
-    if (current.lastTrackedPage !== book.currentPage) {
-      current.lastTrackedPage = book.currentPage;
-      current.pageUpdatedAt = Date.now() + idx;
-      if (book.title) current.displayTitle = book.title;
-      if (book.author) current.displayAuthor = book.author;
-      store[key] = current;
-      dirty = true;
-    }
+  const fallbackKey = Object.keys(store).find((key) => {
+    if (!key.includes("::")) return false;
+    const [storedTitle] = key.split("::");
+    return storedTitle === cleanTitle;
   });
-
-  if (dirty) saveStore(store);
+  return fallbackKey ? normalizeEntry(store[fallbackKey]) : normalizeEntry(null);
 }
 
 function mergeImportedStore(existingStore, importedPayload) {
@@ -245,15 +200,15 @@ function mergeImportedStore(existingStore, importedPayload) {
       }
     });
 
-    const useCleanTimestamp = clean.pageUpdatedAt >= current.pageUpdatedAt;
     merged[key] = {
       sourceNote: clean.sourceNote || current.sourceNote,
       savedMood: clean.savedMood || current.savedMood,
       displayTitle: clean.displayTitle || current.displayTitle,
       displayAuthor: clean.displayAuthor || current.displayAuthor,
-      lastTrackedPage: useCleanTimestamp
-        ? clean.lastTrackedPage ?? current.lastTrackedPage
-        : current.lastTrackedPage ?? clean.lastTrackedPage,
+      lastTrackedPage:
+        clean.pageUpdatedAt >= current.pageUpdatedAt
+          ? clean.lastTrackedPage ?? current.lastTrackedPage
+          : current.lastTrackedPage,
       pageUpdatedAt: Math.max(clean.pageUpdatedAt, current.pageUpdatedAt),
       anchors: current.anchors.sort((a, b) => a.page - b.page),
     };
@@ -373,24 +328,27 @@ function findBookFormContainer() {
 
 function hasCardBorderOrBackground(el) {
   const style = window.getComputedStyle(el);
-  const borderTop = parseFloat(style.borderTopWidth) || 0;
-  const borderLeft = parseFloat(style.borderLeftWidth) || 0;
+  const bw =
+    parseFloat(style.borderTopWidth) +
+    parseFloat(style.borderRightWidth) +
+    parseFloat(style.borderBottomWidth) +
+    parseFloat(style.borderLeftWidth);
   const bg = style.backgroundColor || "";
-  const hasSolidBg =
+  const hasVisibleBg =
     bg !== "" && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
-  return (borderTop >= 1 && borderLeft >= 1) || hasSolidBg;
+  const hasShadow = style.boxShadow && style.boxShadow !== "none";
+  return bw >= 1 || hasVisibleBg || hasShadow;
 }
 
 function findCardContainer(triggerEl) {
-  let innerMatch = null;
-  let card = triggerEl.parentElement;
+  let innerCard = null;
+  let node = triggerEl.parentElement;
 
-  while (card && card !== document.body) {
-    if (card.querySelectorAll(".jkb-summary-jump-btn").length > 1) {
-      break;
-    }
+  while (node && node !== document.body) {
+    const multipleCards = node.querySelectorAll(".jkb-summary-jump-btn").length > 1;
+    if (multipleCards) break;
 
-    const headings = [...card.querySelectorAll("h1, h2, h3, h4, strong, b")];
+    const headings = [...node.querySelectorAll("h1, h2, h3, h4, strong, b")];
     const hasTitle = headings.some((el) => {
       const t = el.textContent.trim();
       return (
@@ -402,52 +360,39 @@ function findCardContainer(triggerEl) {
       );
     });
 
-    if (hasTitle) {
-      if (!innerMatch) innerMatch = card;
-
-      const hasCover = Boolean(card.querySelector("img"));
-      if (
-        hasCover &&
-        (card.matches("article, li") || hasCardBorderOrBackground(card))
-      ) {
-        return card;
-      }
-      if (hasCover) {
-        innerMatch = card;
-      }
+    if (hasTitle && !innerCard) {
+      innerCard = node;
     }
 
-    card = card.parentElement;
+    if (innerCard && node.querySelector("img") && hasCardBorderOrBackground(node)) {
+      return node;
+    }
+
+    node = node.parentElement;
   }
 
-  return innerMatch;
+  return innerCard;
 }
 
 function parsePageNumberFromCard(card, rawText) {
-  const numberInputs = [...card.querySelectorAll("input[type='number']")];
-  for (const input of numberInputs) {
-    if (input.closest(".jkb-inline-anchor-editor, .jkb-extra-fields")) continue;
-    const val = Number(input.value);
-    if (input.value !== "" && Number.isFinite(val) && val >= 0) {
-      return val;
-    }
+  const numberInputs = [
+    ...card.querySelectorAll('input[type="number"], input[inputmode="numeric"]'),
+  ].filter((inp) => !inp.closest(".jkb-inline-anchor-editor"));
+
+  if (numberInputs.length > 0) {
+    const val = Number(numberInputs[0].value);
+    if (Number.isFinite(val) && val >= 0) return val;
   }
 
-  const clone = card.cloneNode(true);
-  clone
-    .querySelectorAll(".jkb-card-latest-anchor, .jkb-inline-anchor-editor, .jkb-extra-fields")
-    .forEach((el) => el.remove());
-  const cleanText = clone.textContent || rawText || "";
-
   const patterns = [
-    /(?:blz\.?|bladzijde|pagina|pag\.?)\s*:?\s*(\d+)/i,
-    /\bp\.\s*(\d+)/i,
-    /(\d+)\s*(?:\/|van)\s*\d+/i,
+    /(?:p\.|pag\.|pagina|blz\.|bladzijde)\s*(\d+)/i,
+    /(\d+)\s*(?:van|\/)\s*\d+/i,
   ];
   for (const regex of patterns) {
-    const match = cleanText.match(regex);
+    const match = rawText.match(regex);
     if (match) {
-      return Number(match[1]);
+      const parsed = Number(match[1]);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
     }
   }
   return null;
@@ -471,15 +416,14 @@ function extractBookFromCard(triggerEl) {
       .filter(Boolean);
     const titleIdx = lines.findIndex((l) => l === title);
     if (titleIdx >= 0 && lines[titleIdx + 1]) {
-      const candidate = lines[titleIdx + 1];
-      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|blz|\d+)/i.test(candidate)) {
+      const candidate = lines[titleIdx + 1].replace(/^door\s+/i, "").trim();
+      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|\d+|☆|★)/i.test(candidate)) {
         author = candidate;
       }
     }
   }
 
   const currentPage = parsePageNumberFromCard(card, rawText);
-
   if (!title) return null;
   return { title, author, currentPage, card };
 }
@@ -511,8 +455,13 @@ function deleteBookFromStore(title, author) {
 function bindCardDeleteButtons() {
   const buttons = [...document.querySelectorAll("button")];
   buttons.forEach((btn) => {
-    if (btn.closest(".jkb-extra-fields, .jkb-inline-anchor-editor")) return;
-    if (btn.dataset.jkbDeleteBound === "1") return;
+    if (
+      btn.closest(".jkb-extra-fields") ||
+      btn.closest(".jkb-inline-anchor-editor") ||
+      btn.dataset.jkbDeleteBound === "1"
+    ) {
+      return;
+    }
     const label = `${btn.textContent} ${btn.getAttribute("aria-label") || ""} ${
       btn.title || ""
     }`
@@ -547,17 +496,387 @@ function bindCardDeleteButtons() {
   });
 }
 
-function renderCardLatestAnchors() {
-  ensureHighlightStyles();
+function getKnownBooks() {
+  const booksMap = new Map();
+  document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
+    const info = extractBookFromCard(btn);
+    if (!info) return;
+    const key = makeBookKey(info.title, info.author);
+    booksMap.set(key, {
+      title: info.title,
+      author: info.author,
+      currentPage: info.currentPage,
+      card: info.card,
+    });
+  });
+  return [...booksMap.entries()].map(([key, info]) => ({ key, ...info }));
+}
+
+function syncActiveCardPageTimestamps() {
+  const books = getKnownBooks();
+  if (books.length === 0) return;
+
   const store = loadStore();
+  let changed = false;
+  const now = Date.now();
+
+  books.forEach((book, idx) => {
+    const current = normalizeEntry(store[book.key]);
+    const page = book.currentPage;
+    if (page == null || !Number.isFinite(page)) return;
+    if (page === 0 && current.lastTrackedPage != null && current.lastTrackedPage > 0) {
+      return;
+    }
+    if (current.lastTrackedPage !== page || !current.displayTitle) {
+      current.displayTitle = book.title;
+      if (book.author) current.displayAuthor = book.author;
+      current.lastTrackedPage = page;
+      current.pageUpdatedAt = now + idx;
+      store[book.key] = current;
+      changed = true;
+    }
+  });
+
+  if (changed) saveStore(store);
+}
+
+function resolveBestBookPage(book, entry) {
+  if (book.currentPage != null && book.currentPage > 0) return book.currentPage;
+  if (entry.lastTrackedPage != null && entry.lastTrackedPage > 0) {
+    return entry.lastTrackedPage;
+  }
+  const latest = getLatestAnchor(entry);
+  if (latest && latest.page > 0) return latest.page;
+  if (book.currentPage != null) return book.currentPage;
+  if (entry.lastTrackedPage != null) return entry.lastTrackedPage;
+  return latest ? latest.page : 0;
+}
+
+function findHeaderStatusElement() {
+  const existing = document.querySelector('[data-jkb-header-status="1"]');
+  if (existing && existing.isConnected) return existing;
+
+  const candidates = [...document.querySelectorAll("p, div, span, small")];
+  const match = candidates.find((el) => {
+    if (el.children.length > 0) return false;
+    if (el.closest(".jkb-extra-fields, #jkbTopbarRecapNotice, #jkbOwnBookCard")) {
+      return false;
+    }
+    const text = el.textContent.trim();
+    return /^.+\s+[—–-]\s+pagina\s+\d+(?:\s+van\s+\d+)?$/i.test(text);
+  });
+
+  if (match) {
+    match.setAttribute("data-jkb-header-status", "1");
+  }
+  return match || null;
+}
+
+function getHeaderStatusBookItem() {
+  const statusEl = findHeaderStatusElement();
+  if (!statusEl) return null;
+  const match = statusEl.textContent
+    .trim()
+    .match(/^(.+?)\s+[—–-]\s+pagina\s+(\d+)(?:\s+van\s+(\d+))?$/i);
+  if (!match) return null;
+  return {
+    title: match[1].trim(),
+    author: "",
+    page: Number(match[2]) || 0,
+    totalPages: match[3] ? Number(match[3]) : null,
+    card: null,
+  };
+}
+
+function getMostRecentBookPageItem() {
+  const store = loadStore();
+  const activeBooks = getKnownBooks();
+
+  if (activeBooks.length > 0) {
+    const items = activeBooks.map((book, idx) => {
+      const entry = findEntryForBook(store, book.title, book.author);
+      return {
+        title: book.title,
+        author: book.author,
+        page: resolveBestBookPage(book, entry),
+        updatedAt: entry.pageUpdatedAt || 0,
+        order: idx,
+        card: book.card,
+      };
+    });
+
+    items.sort((a, b) => {
+      const aPositive = a.page > 0 ? 1 : 0;
+      const bPositive = b.page > 0 ? 1 : 0;
+      if (aPositive !== bPositive) return bPositive - aPositive;
+      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+      return a.order - b.order;
+    });
+
+    return items[0];
+  }
+
+  const headerItem = getHeaderStatusBookItem();
+  if (headerItem) return headerItem;
+
+  const stored = Object.entries(store)
+    .filter(([k]) => k.includes("::"))
+    .map(([k, raw]) => {
+      const [storedTitle, storedAuthor] = k.split("::");
+      const entry = normalizeEntry(raw);
+      return {
+        title: entry.displayTitle || formatDisplayLabel(storedTitle),
+        author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
+        page: resolveBestBookPage({ currentPage: null }, entry),
+        updatedAt: entry.pageUpdatedAt || 0,
+        card: null,
+      };
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  return stored[0] || null;
+}
+
+function updateHeaderStatusLine(preferredTotal = null) {
+  const statusEl = findHeaderStatusElement();
+  if (!statusEl) return;
+  const item = getMostRecentBookPageItem();
+  if (!item) return;
+
+  const existingMatch = statusEl.textContent
+    .trim()
+    .match(/^(.+?)\s+[—–-]\s+pagina\s+\d+(?:\s+van\s+(\d+))?$/i);
+  const existingTitle = existingMatch ? existingMatch[1].trim().toLowerCase() : "";
+  const existingTotal = existingMatch && existingMatch[2] ? Number(existingMatch[2]) : null;
+
+  const total =
+    preferredTotal != null && preferredTotal > 0
+      ? preferredTotal
+      : existingTitle === item.title.toLowerCase()
+      ? existingTotal
+      : null;
+
+  const suffix = total ? ` van ${total}` : "";
+  const nextText = `${item.title} — pagina ${item.page}${suffix}`;
+  if (statusEl.textContent.trim() !== nextText) {
+    statusEl.textContent = nextText;
+  }
+}
+
+let highlightTimer = null;
+
+function clearCardHighlight() {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer);
+    highlightTimer = null;
+  }
+  document.querySelectorAll(".jkb-card-highlighted").forEach((el) => {
+    el.classList.remove("jkb-card-highlighted");
+  });
+}
+
+function highlightBookCard(card) {
+  clearCardHighlight();
+  if (!card || !card.isConnected) return;
+  card.classList.add("jkb-card-highlighted");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  highlightTimer = setTimeout(() => {
+    card.classList.remove("jkb-card-highlighted");
+    highlightTimer = null;
+  }, 5000);
+}
+
+function showTopBarRecapNotice(anchorButton, specificItem = null) {
+  ensureExtensionStyles();
+  const item = specificItem || getMostRecentBookPageItem();
+
+  let notice = document.getElementById("jkbTopbarRecapNotice");
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.id = "jkbTopbarRecapNotice";
+    notice.setAttribute("role", "status");
+    const host =
+      anchorButton?.closest("header, nav, div") || document.body.firstElementChild;
+    if (host && host.parentElement) {
+      host.insertAdjacentElement("afterend", notice);
+    } else {
+      document.body.prepend(notice);
+    }
+  }
+
+  notice.innerHTML = "";
+  const msg = document.createElement("span");
+  if (item) {
+    const titlePart = item.author ? `${item.title} (${item.author})` : item.title;
+    msg.textContent = `${titlePart} — pagina ${item.page}`;
+  } else {
+    msg.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
+  }
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "Sluiten";
+  closeBtn.addEventListener("click", () => {
+    notice.remove();
+    clearCardHighlight();
+  });
+
+  notice.appendChild(msg);
+  notice.appendChild(closeBtn);
+
+  if (item?.card) {
+    highlightBookCard(item.card);
+  }
+}
+
+function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
+  ensureExtensionStyles();
+  const info = extractBookFromCard(triggerBtn);
+  if (!info || !info.card) return;
+
+  const existing = info.card.querySelector(".jkb-inline-anchor-editor");
+  if (existing) {
+    const sameMode = (existing.dataset.editId || "") === (editAnchorId || "");
+    existing.remove();
+    if (sameMode) return;
+  }
+
+  const store = loadStore();
+  const key = makeBookKey(info.title, info.author);
+  const entry = normalizeEntry(store[key]);
+  const editItem = editAnchorId
+    ? entry.anchors.find((a) => a.id === editAnchorId) || null
+    : null;
+
+  const editor = document.createElement("div");
+  editor.className = "jkb-inline-anchor-editor";
+  editor.dataset.editId = editItem ? editItem.id : "";
+
+  const pageField = document.createElement("input");
+  pageField.type = "number";
+  pageField.min = "0";
+  pageField.ariaLabel = "Paginanummer";
+  pageField.style.width = "72px";
+  pageField.style.padding = "0.3rem";
+  pageField.value = String(
+    editItem ? editItem.page : resolveBestBookPage(info, entry)
+  );
+
+  const typeField = document.createElement("select");
+  typeField.ariaLabel = "Type notitie";
+  typeField.innerHTML = `
+    <option value="anker">Ankerzin</option>
+    <option value="personage">Personage</option>
+  `;
+  typeField.value = editItem ? editItem.type : "anker";
+
+  const textField = document.createElement("input");
+  textField.type = "text";
+  textField.placeholder = "Korte herinnering voor deze pagina";
+  textField.style.flex = "1";
+  textField.style.minWidth = "160px";
+  textField.style.padding = "0.3rem";
+  textField.value = editItem ? editItem.text : "";
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.textContent = editItem ? "Bijwerken" : "Vastpinnen";
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "Sluiten";
+
+  function commitInlineSave() {
+    const cleanText = textField.value.trim();
+    if (!cleanText) return;
+    const pageNum = Math.max(0, Number(pageField.value) || 0);
+    const noteType = typeField.value === "personage" ? "personage" : "anker";
+
+    const freshStore = loadStore();
+    const current = normalizeEntry(freshStore[key]);
+    current.displayTitle = info.title;
+    if (info.author) current.displayAuthor = info.author;
+    current.lastTrackedPage = pageNum;
+    current.pageUpdatedAt = Date.now();
+
+    if (editItem) {
+      current.anchors = current.anchors.map((a) =>
+        a.id === editItem.id
+          ? { ...a, page: pageNum, type: noteType, text: cleanText }
+          : a
+      );
+    } else {
+      current.anchors.push({
+        id: makeAnchorId(),
+        page: pageNum,
+        type: noteType,
+        text: cleanText,
+      });
+    }
+
+    current.anchors.sort((a, b) => a.page - b.page);
+    freshStore[key] = current;
+    saveStore(freshStore);
+    editor.remove();
+    renderCardLatestAnchors();
+    updateHeaderStatusLine();
+  }
+
+  saveBtn.addEventListener("click", commitInlineSave);
+  closeBtn.addEventListener("click", () => editor.remove());
+
+  [pageField, textField].forEach((inp) => {
+    inp.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitInlineSave();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        editor.remove();
+      }
+    });
+  });
+
+  editor.appendChild(pageField);
+  editor.appendChild(typeField);
+  editor.appendChild(textField);
+  editor.appendChild(saveBtn);
+
+  if (editItem) {
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.textContent = "Verwijderen";
+    delBtn.addEventListener("click", () => {
+      const freshStore = loadStore();
+      const current = normalizeEntry(freshStore[key]);
+      current.anchors = current.anchors.filter((a) => a.id !== editItem.id);
+      freshStore[key] = current;
+      saveStore(freshStore);
+      editor.remove();
+      renderCardLatestAnchors();
+    });
+    editor.appendChild(delBtn);
+  }
+
+  editor.appendChild(closeBtn);
+
+  const anchorLine = info.card.querySelector(".jkb-card-latest-anchor");
+  const mountAfter = anchorLine || triggerBtn.parentElement || info.card;
+  mountAfter.insertAdjacentElement("afterend", editor);
+  textField.focus();
+}
+
+function renderCardLatestAnchors() {
+  ensureExtensionStyles();
+  const store = loadStore();
+
   document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
     const info = extractBookFromCard(btn);
     if (!info || !info.card) return;
 
     const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
     const entry = findEntryForBook(store, info.title, info.author);
-    const maxPage = info.currentPage != null && info.currentPage > 0 ? info.currentPage : null;
-    const latest = getLatestAnchor(entry, maxPage);
+    const latest = getLatestAnchor(entry, info.currentPage);
 
     if (!latest) {
       if (existingLine) existingLine.remove();
@@ -567,448 +886,57 @@ function renderCardLatestAnchors() {
     const label = latest.type === "personage" ? "Personage" : "Ankerzin";
     const text = `p. ${latest.page} · ${label}: ${latest.text}`;
 
-    if (existingLine) {
-      existingLine.dataset.anchorId = latest.id;
-      if (existingLine.dataset.anchorText !== text) {
-        existingLine.dataset.anchorText = text;
-        existingLine.textContent = "";
-        existingLine.appendChild(createPencilIconElement());
-        existingLine.appendChild(document.createTextNode(text));
-        existingLine.title = `${text} (klik om te bewerken of verwijderen)`;
-      }
+    if (
+      existingLine &&
+      existingLine.dataset.anchorText === text &&
+      existingLine.dataset.anchorId === latest.id
+    ) {
       return;
     }
 
-    const line = document.createElement("p");
+    const line = existingLine || document.createElement("p");
     line.className = "jkb-card-latest-anchor";
     line.dataset.anchorId = latest.id;
     line.dataset.anchorText = text;
-    line.appendChild(createPencilIconElement());
-    line.appendChild(document.createTextNode(text));
-    line.title = `${text} (klik om te bewerken of verwijderen)`;
-    line.setAttribute("role", "button");
+    line.title = `${text} (klik om te bewerken)`;
     line.tabIndex = 0;
-    line.style.margin = "0.35rem 0 0";
-    line.style.fontSize = "0.85rem";
-    line.style.opacity = "0.9";
-    line.style.whiteSpace = "nowrap";
-    line.style.overflow = "hidden";
-    line.style.textOverflow = "ellipsis";
-    line.style.cursor = "pointer";
+    line.setAttribute("role", "button");
+    line.innerHTML = "";
 
-    line.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleInlineAnchorEditor(line, line.dataset.anchorId || null);
-    });
-    line.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
+    line.appendChild(createPencilIconElement());
+    const span = document.createElement("span");
+    span.textContent = text;
+    span.style.overflow = "hidden";
+    span.style.textOverflow = "ellipsis";
+    line.appendChild(span);
+
+    if (!existingLine) {
+      line.addEventListener("click", (event) => {
         event.stopPropagation();
-        toggleInlineAnchorEditor(line, line.dataset.anchorId || null);
-      }
-    });
-
-    const actionRow = btn.parentElement || info.card;
-    actionRow.insertAdjacentElement("afterend", line);
-  });
-}
-
-function getKnownBooks(formTitle, formAuthor, formPage) {
-  const booksMap = new Map();
-
-  document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
-    const info = extractBookFromCard(btn);
-    if (!info) return;
-    const key = makeBookKey(info.title, info.author);
-    booksMap.set(key, {
-      title: info.title,
-      author: info.author,
-      currentPage: info.currentPage,
-    });
-  });
-
-  if (formTitle) {
-    const activeKey = makeBookKey(formTitle, formAuthor);
-    if (!booksMap.has(activeKey)) {
-      booksMap.set(activeKey, {
-        title: formTitle.trim(),
-        author: (formAuthor || "").trim(),
-        currentPage: Number(formPage) || 0,
+        toggleInlineAnchorEditor(btn, line.dataset.anchorId);
       });
-    }
-  }
-
-  return [...booksMap.entries()].map(([key, info]) => ({ key, ...info }));
-}
-
-function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
-  const info = extractBookFromCard(triggerBtn);
-  if (!info || !info.card) return;
-
-  const existing = info.card.querySelector(".jkb-inline-anchor-editor");
-  if (existing) {
-    const sameMode = (existing.dataset.editAnchorId || "") === (editAnchorId || "");
-    existing.remove();
-    if (sameMode) return;
-  }
-
-  const store = loadStore();
-  const key =
-    findEntryKeyForBook(store, info.title, info.author) ||
-    makeBookKey(info.title, info.author);
-  const existingEntry = normalizeEntry(store[key]);
-  const anchorToEdit = editAnchorId
-    ? existingEntry.anchors.find((a) => a.id === editAnchorId) || null
-    : null;
-
-  const defaultPage = Math.max(
-    0,
-    anchorToEdit
-      ? anchorToEdit.page
-      : resolveBestBookPage(info.currentPage, existingEntry)
-  );
-
-  const editor = document.createElement("div");
-  editor.className = "jkb-inline-anchor-editor";
-  editor.dataset.editAnchorId = anchorToEdit ? anchorToEdit.id : "";
-  editor.style.marginTop = "0.45rem";
-  editor.style.padding = "0.5rem";
-  editor.style.border = `1px solid ${LILAC_BORDER}`;
-  editor.style.borderRadius = "6px";
-  editor.style.background = LILAC_BG;
-  editor.style.display = "flex";
-  editor.style.gap = "0.35rem";
-  editor.style.flexWrap = "wrap";
-  editor.style.alignItems = "center";
-
-  const pageField = document.createElement("input");
-  pageField.type = "number";
-  pageField.min = "0";
-  pageField.value = String(defaultPage);
-  pageField.setAttribute("aria-label", "Paginanummer");
-  pageField.style.width = "68px";
-  pageField.style.padding = "0.3rem";
-
-  const typeField = document.createElement("select");
-  typeField.setAttribute("aria-label", "Type notitie");
-  typeField.style.padding = "0.3rem";
-  typeField.innerHTML = `
-    <option value="anker">Ankerzin</option>
-    <option value="personage">Personage</option>
-  `;
-  if (anchorToEdit) {
-    typeField.value = anchorToEdit.type === "personage" ? "personage" : "anker";
-  }
-
-  const textField = document.createElement("input");
-  textField.type = "text";
-  textField.placeholder = "Korte herinnering voor deze pagina";
-  textField.setAttribute("aria-label", "Ankerzin");
-  textField.value = anchorToEdit ? anchorToEdit.text : "";
-  textField.style.flex = "1";
-  textField.style.minWidth = "150px";
-  textField.style.padding = "0.3rem";
-
-  const pinBtn = document.createElement("button");
-  pinBtn.type = "button";
-  pinBtn.textContent = anchorToEdit ? "Bijwerken" : "Vastpinnen";
-  pinBtn.style.padding = "0.3rem 0.55rem";
-
-  const deleteBtn = anchorToEdit ? document.createElement("button") : null;
-  if (deleteBtn) {
-    deleteBtn.type = "button";
-    deleteBtn.textContent = "Verwijderen";
-    deleteBtn.style.padding = "0.3rem 0.5rem";
-  }
-
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button";
-  cancelBtn.textContent = "Sluiten";
-  cancelBtn.style.padding = "0.3rem 0.5rem";
-
-  function saveInlineAnchor() {
-    const text = textField.value.trim();
-    if (!text || key === "::") return;
-
-    const targetPage = Math.max(0, Number(pageField.value) || 0);
-    const targetType = typeField.value === "personage" ? "personage" : "anker";
-    const freshStore = loadStore();
-    const resolvedKey =
-      findEntryKeyForBook(freshStore, info.title, info.author) || key;
-    const current = normalizeEntry(freshStore[resolvedKey]);
-
-    if (info.title) current.displayTitle = info.title;
-    if (info.author) current.displayAuthor = info.author;
-
-    if (anchorToEdit) {
-      current.anchors = current.anchors.map((a) =>
-        a.id === anchorToEdit.id
-          ? { ...a, page: targetPage, type: targetType, text }
-          : a
-      );
-    } else {
-      current.anchors.push({
-        id: makeAnchorId(),
-        page: targetPage,
-        type: targetType,
-        text,
-      });
-    }
-
-    current.anchors.sort((a, b) => a.page - b.page);
-    current.lastTrackedPage = targetPage;
-    current.pageUpdatedAt = Date.now();
-
-    freshStore[resolvedKey] = current;
-    saveStore(freshStore);
-    updateHeaderStatusLine(info.title, targetPage);
-    renderCardLatestAnchors();
-    editor.remove();
-  }
-
-  pinBtn.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    saveInlineAnchor();
-  });
-
-  if (deleteBtn && anchorToEdit) {
-    deleteBtn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const freshStore = loadStore();
-      const resolvedKey =
-        findEntryKeyForBook(freshStore, info.title, info.author) || key;
-      const current = normalizeEntry(freshStore[resolvedKey]);
-      current.anchors = current.anchors.filter((a) => a.id !== anchorToEdit.id);
-      freshStore[resolvedKey] = current;
-      saveStore(freshStore);
-      renderCardLatestAnchors();
-      editor.remove();
-    });
-  }
-
-  cancelBtn.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    editor.remove();
-  });
-
-  textField.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      saveInlineAnchor();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      editor.remove();
-    }
-  });
-
-  editor.appendChild(pageField);
-  editor.appendChild(typeField);
-  editor.appendChild(textField);
-  editor.appendChild(pinBtn);
-  if (deleteBtn) editor.appendChild(deleteBtn);
-  editor.appendChild(cancelBtn);
-
-  const latestLine = info.card.querySelector(".jkb-card-latest-anchor");
-  const insertionTarget = latestLine || triggerBtn.parentElement || info.card;
-  insertionTarget.insertAdjacentElement("afterend", editor);
-
-  textField.focus({ preventScroll: true });
-}
-
-function findHeaderStatusElement() {
-  const marked = document.querySelector("[data-jkb-header-status='1']");
-  if (marked && marked.isConnected) return marked;
-
-  const headerLines = [
-    ...document.querySelectorAll("header p, header div, header span, nav p, p, div, span"),
-  ];
-  for (const el of headerLines) {
-    if (el.closest(".jkb-extra-fields, #jkbTopbarRecapNotice, .jkb-inline-anchor-editor")) continue;
-    if (el.children.length > 2) continue;
-    const text = (el.textContent || "").trim();
-    if (!text || text.length > 160) continue;
-    if (/^(.+?)\s+[—–-]\s+pagina\s+(\d+)(?:\s+van\s+(\d+))?$/i.test(text)) {
-      el.dataset.jkbHeaderStatus = "1";
-      return el;
-    }
-  }
-  return null;
-}
-
-function getHeaderStatusBookItem() {
-  const el = findHeaderStatusElement();
-  if (!el) return null;
-  const text = (el.textContent || "").trim();
-  const match = text.match(/^(.+?)\s+[—–-]\s+pagina\s+(\d+)(?:\s+van\s+(\d+))?$/i);
-  if (!match) return null;
-  return {
-    title: match[1].trim(),
-    author: "",
-    page: Number(match[2]),
-    totalPages: match[3] != null ? Number(match[3]) : null,
-  };
-}
-
-function updateHeaderStatusLine(overrideTitle = null, overridePage = null, overrideTotal = null) {
-  const el = findHeaderStatusElement();
-  if (!el) return;
-
-  const currentParsed = getHeaderStatusBookItem();
-  const recent =
-    overrideTitle != null && overridePage != null
-      ? {
-          title: overrideTitle.trim(),
-          page: Math.max(0, Number(overridePage) || 0),
-          totalPages: overrideTotal,
+      line.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggleInlineAnchorEditor(btn, line.dataset.anchorId);
         }
-      : getMostRecentBookPageItem();
-
-  if (!recent || !recent.title) return;
-
-  let total = recent.totalPages ?? null;
-  if (
-    total == null &&
-    currentParsed &&
-    currentParsed.title.trim().toLowerCase() === recent.title.trim().toLowerCase()
-  ) {
-    total = currentParsed.totalPages;
-  }
-
-  const nextText =
-    total != null && total > 0
-      ? `${recent.title} — pagina ${recent.page} van ${total}`
-      : `${recent.title} — pagina ${recent.page}`;
-
-  if (el.textContent.trim() !== nextText) {
-    el.textContent = nextText;
-  }
-}
-
-function getMostRecentBookPageItem() {
-  syncActiveCardPageTimestamps();
-  const store = loadStore();
-  const activeBooks = getKnownBooks();
-  const candidates = [];
-
-  activeBooks.forEach((book, idx) => {
-    const entry = findEntryForBook(store, book.title, book.author);
-    const page = resolveBestBookPage(book.currentPage, entry);
-
-    candidates.push({
-      title: book.title,
-      author: book.author,
-      page,
-      updatedAt: entry.pageUpdatedAt || 0,
-      order: idx,
-    });
+      });
+      const actionRow = btn.parentElement || info.card;
+      actionRow.insertAdjacentElement("afterend", line);
+    }
   });
-
-  if (candidates.length === 0) {
-    const headerFallback = getHeaderStatusBookItem();
-    if (headerFallback) return headerFallback;
-
-    const storedCandidates = Object.entries(store)
-      .filter(([k]) => k.includes("::"))
-      .map(([k, raw], idx) => {
-        const [storedTitle, storedAuthor] = k.split("::");
-        const entry = normalizeEntry(raw);
-        if (!storedTitle) return null;
-        return {
-          title: entry.displayTitle || formatDisplayLabel(storedTitle),
-          author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
-          page: resolveBestBookPage(null, entry),
-          updatedAt: entry.pageUpdatedAt || 0,
-          order: idx,
-        };
-      })
-      .filter(Boolean);
-
-    if (storedCandidates.length === 0) return null;
-    storedCandidates.sort(
-      (a, b) =>
-        (b.page > 0 ? 1 : 0) - (a.page > 0 ? 1 : 0) ||
-        b.updatedAt - a.updatedAt ||
-        b.order - a.order
-    );
-    return storedCandidates[0];
-  }
-
-  candidates.sort(
-    (a, b) =>
-      (b.page > 0 ? 1 : 0) - (a.page > 0 ? 1 : 0) ||
-      b.updatedAt - a.updatedAt ||
-      b.order - a.order
-  );
-  return candidates[0];
-}
-
-function showTopBarRecapNotice(anchorBtn, targetItem = null) {
-  const existing = document.getElementById("jkbTopbarRecapNotice");
-  if (existing) existing.remove();
-
-  const item = targetItem || getMostRecentBookPageItem();
-  const notice = document.createElement("div");
-  notice.id = "jkbTopbarRecapNotice";
-  notice.setAttribute("role", "status");
-  notice.setAttribute("aria-live", "polite");
-  notice.style.margin = "0.6rem auto";
-  notice.style.maxWidth = "720px";
-  notice.style.padding = "0.75rem 0.9rem";
-  notice.style.border = `1px solid ${LILAC_BORDER}`;
-  notice.style.borderRadius = "8px";
-  notice.style.background = LILAC_BG;
-  notice.style.fontSize = "0.92rem";
-
-  const header = document.createElement("div");
-  header.style.display = "flex";
-  header.style.justifyContent = "space-between";
-  header.style.alignItems = "center";
-  header.style.gap = "0.5rem";
-
-  const heading = document.createElement("strong");
-  heading.textContent = "Waar was ik ook alweer?";
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.textContent = "Sluiten";
-  closeBtn.style.fontSize = "0.8rem";
-  closeBtn.style.padding = "0.2rem 0.5rem";
-  closeBtn.addEventListener("click", () => {
-    notice.remove();
-    clearCardHighlights();
-  });
-
-  header.appendChild(heading);
-  header.appendChild(closeBtn);
-  notice.appendChild(header);
-
-  const bodyLine = document.createElement("p");
-  bodyLine.style.margin = "0.45rem 0 0";
-  if (!item) {
-    bodyLine.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
-  } else {
-    const bookLabel = item.author ? `${item.title} (${item.author})` : item.title;
-    bodyLine.textContent = `${bookLabel} — pagina ${item.page}`;
-    highlightBookCard(item.title, item.author);
-  }
-  notice.appendChild(bodyLine);
-
-  const topTrigger =
-    document.querySelector("[data-jkb-topbar-bound='1']") || anchorBtn || document.body;
-  const host = topTrigger.closest("header, nav, div") || document.body;
-  host.insertAdjacentElement("afterend", notice);
 }
 
 function bindTopBarWhereWasIButton() {
   const buttons = [...document.querySelectorAll("button")];
   buttons.forEach((btn) => {
-    if (btn.classList.contains("jkb-summary-jump-btn")) return;
-    if (btn.classList.contains("jkb-anchor-open-btn")) return;
-    if (btn.dataset.jkbTopbarBound === "1") return;
+    if (
+      btn.classList.contains("jkb-summary-jump-btn") ||
+      btn.classList.contains("jkb-anchor-open-btn") ||
+      btn.dataset.jkbTopbarBound === "1"
+    ) {
+      return;
+    }
     const text = btn.textContent.trim().toLowerCase();
     if (text !== "waar was ik?" && text !== "waar was ik") return;
 
@@ -1021,7 +949,7 @@ function bindTopBarWhereWasIButton() {
         if (document.activeElement && typeof document.activeElement.blur === "function") {
           document.activeElement.blur();
         }
-        showTopBarRecapNotice(btn);
+        showTopBarRecapNotice(btn, null);
       },
       true
     );
@@ -1031,8 +959,12 @@ function bindTopBarWhereWasIButton() {
 function injectReviewShortcutButtons() {
   const buttons = [...document.querySelectorAll("button")];
   buttons.forEach((btn) => {
-    if (btn.classList.contains("jkb-summary-jump-btn")) return;
-    if (btn.classList.contains("jkb-anchor-open-btn")) return;
+    if (
+      btn.classList.contains("jkb-summary-jump-btn") ||
+      btn.classList.contains("jkb-anchor-open-btn")
+    ) {
+      return;
+    }
     const label = btn.textContent.trim().toLowerCase();
     if (label !== "review" && label !== "reviews") return;
     if (btn.nextElementSibling?.classList.contains("jkb-summary-jump-btn")) return;
@@ -1041,7 +973,7 @@ function injectReviewShortcutButtons() {
     shortcut.type = "button";
     shortcut.className = `${btn.className} jkb-summary-jump-btn`.trim();
     shortcut.textContent = "Waar was ik?";
-    shortcut.title = "Toon melding bovenin en licht dit boek op";
+    shortcut.title = "Toon melding met pagina en laat deze tegel oplichten";
     shortcut.style.marginLeft = "0.35rem";
     shortcut.addEventListener(
       "click",
@@ -1052,12 +984,18 @@ function injectReviewShortcutButtons() {
           document.activeElement.blur();
         }
         const info = extractBookFromCard(btn);
-        const entry = info ? findEntryForBook(loadStore(), info.title, info.author) : null;
-        const page = info ? resolveBestBookPage(info.currentPage, entry) : 0;
-        const target = info
-          ? { title: info.title, author: info.author, page }
-          : null;
-        showTopBarRecapNotice(shortcut, target);
+        if (info) {
+          const store = loadStore();
+          const entry = findEntryForBook(store, info.title, info.author);
+          showTopBarRecapNotice(shortcut, {
+            title: info.title,
+            author: info.author,
+            page: resolveBestBookPage(info, entry),
+            card: info.card,
+          });
+        } else {
+          showTopBarRecapNotice(shortcut, null);
+        }
       },
       true
     );
@@ -1066,17 +1004,13 @@ function injectReviewShortcutButtons() {
     anchorBtn.type = "button";
     anchorBtn.className = `${btn.className} jkb-anchor-open-btn`.trim();
     anchorBtn.textContent = "Ankerzin";
-    anchorBtn.title = "Open een compact invoerveld voor een ankerzin in deze boekkaart";
+    anchorBtn.title = "Schrijf een korte ankerzin bij dit boek";
     anchorBtn.style.marginLeft = "0.35rem";
-    anchorBtn.addEventListener(
-      "click",
-      (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        toggleInlineAnchorEditor(anchorBtn, null);
-      },
-      true
-    );
+    anchorBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleInlineAnchorEditor(shortcut, null);
+    });
 
     btn.insertAdjacentElement("afterend", shortcut);
     shortcut.insertAdjacentElement("afterend", anchorBtn);
@@ -1085,8 +1019,7 @@ function injectReviewShortcutButtons() {
 
 function injectBookFormFields() {
   const container = findBookFormContainer();
-  if (!container) return;
-  if (container.querySelector("#jkbSourceNote")) return;
+  if (!container || container.querySelector("#jkbSourceNote")) return;
 
   const saveButton = findDirectSaveButton(container);
   if (!saveButton) return;
@@ -1122,7 +1055,7 @@ function injectBookFormFields() {
       </summary>
       <div style="margin: 0.5rem 0;">
         <label for="jkbBookPicker" style="display:block;font-size:0.875rem;margin-bottom:0.2rem;">
-          Kies een bestaand boek (vult titel, auteur en pagina automatisch aan):
+          Kies een bestaand boek:
         </label>
         <select id="jkbBookPicker" style="width:100%;padding:0.4rem;">
           <option value="">— Gebruik ingevulde titel hierboven —</option>
@@ -1169,7 +1102,8 @@ function injectBookFormFields() {
   const authorInput = findFieldByLabel(container, "auteur");
   const pageInput = findFieldByLabel(container, "huidige pagina");
   const totalPagesInput =
-    findFieldByLabel(container, "totaal") || findFieldByLabel(container, "pagina's");
+    findFieldByLabel(container, "totaal aantal pagina") ||
+    findFieldByLabel(container, "aantal pagina");
   const bookPicker = wrapper.querySelector("#jkbBookPicker");
   const latestBanner = wrapper.querySelector("#jkbLatestAnchorBanner");
   const anchorBox = wrapper.querySelector("#jkbAnchorBox");
@@ -1194,37 +1128,19 @@ function injectBookFormFields() {
   }
 
   function populateBookPicker() {
-    const known = getKnownBooks(titleInput?.value, authorInput?.value, pageInput?.value);
+    const known = getKnownBooks();
     const currentSelection = bookPicker.value;
     bookPicker.innerHTML = `<option value="">— Gebruik ingevulde titel hierboven —</option>`;
 
     known.forEach((book) => {
       const opt = document.createElement("option");
       opt.value = book.key;
-      opt.dataset.title = book.title;
-      opt.dataset.author = book.author;
-      opt.dataset.page = String(book.currentPage ?? 0);
       opt.textContent = book.author ? `${book.title} — ${book.author}` : book.title;
       bookPicker.appendChild(opt);
     });
 
-    const formKey = makeBookKey(titleInput?.value, authorInput?.value);
     if (currentSelection && known.some((b) => b.key === currentSelection)) {
       bookPicker.value = currentSelection;
-    } else if (formKey !== "::" && known.some((b) => b.key === formKey)) {
-      bookPicker.value = formKey;
-    } else if (known.length === 1 && !titleInput?.value?.trim()) {
-      bookPicker.value = known[0].key;
-      applySelectedBook(known[0]);
-    }
-  }
-
-  function applySelectedBook(book) {
-    if (!book) return;
-    if (titleInput && book.title) setInputValue(titleInput, book.title);
-    if (authorInput && book.author) setInputValue(authorInput, book.author);
-    if (pageInput && book.currentPage != null && Number(book.currentPage) >= 0) {
-      setInputValue(pageInput, book.currentPage);
     }
   }
 
@@ -1240,13 +1156,7 @@ function injectBookFormFields() {
   function renderAnchors() {
     const store = loadStore();
     const key = activeKey();
-    const selectedOpt = bookPicker.options[bookPicker.selectedIndex];
-    const pickerPage =
-      selectedOpt && selectedOpt.value ? Number(selectedOpt.dataset.page) : null;
-    const currentPage = Math.max(
-      0,
-      Number.isFinite(pickerPage) ? pickerPage : Number(pageInput?.value) || 0
-    );
+    const currentPage = Math.max(0, Number(pageInput?.value) || 0);
     const entry = normalizeEntry(store[key]);
 
     const visible = entry.anchors
@@ -1259,35 +1169,7 @@ function injectBookFormFields() {
       latestBanner.textContent = `Laatste ankerzin (p. ${latest.page} · ${latestLabel}): ${latest.text}`;
       latestBanner.style.display = "block";
     } else {
-      const activeKeys = new Set(
-        getKnownBooks(titleInput?.value, authorInput?.value, pageInput?.value).map(
-          (b) => b.key
-        )
-      );
-      const fallbackLatest = getLatestAnchor(entry);
-      if (key === "::" || !fallbackLatest) {
-        const allSaved = Object.entries(store)
-          .filter(([k]) => k.includes("::") && activeKeys.has(k))
-          .map(([k, raw]) => {
-            const [t] = k.split("::");
-            const normalized = normalizeEntry(raw);
-            const item = getLatestAnchor(normalized);
-            return item
-              ? { title: normalized.displayTitle || formatDisplayLabel(t), ...item }
-              : null;
-          })
-          .filter(Boolean);
-
-        if (key === "::" && allSaved.length > 0) {
-          const newest = allSaved[allSaved.length - 1];
-          latestBanner.textContent = `Laatste ankerzin (${newest.title}, p. ${newest.page}): ${newest.text}`;
-          latestBanner.style.display = "block";
-        } else {
-          latestBanner.style.display = "none";
-        }
-      } else {
-        latestBanner.style.display = "none";
-      }
+      latestBanner.style.display = "none";
     }
 
     anchorList.innerHTML = "";
@@ -1342,19 +1224,12 @@ function injectBookFormFields() {
     sourceInput.value = entry.sourceNote;
     moodSelect.value = entry.savedMood;
     if (!editingAnchorId) {
-      const selectedOpt = bookPicker.options[bookPicker.selectedIndex];
-      const pickerPage =
-        selectedOpt && selectedOpt.value ? Number(selectedOpt.dataset.page) : null;
-      anchorPage.value = String(
-        Math.max(0, Number.isFinite(pickerPage) ? pickerPage : Number(pageInput?.value) || 0)
-      );
+      anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
     }
     renderAnchors();
   }
 
-  bookPicker.addEventListener("change", () => {
-    hydrateBook();
-  });
+  bookPicker.addEventListener("change", hydrateBook);
 
   anchorBox.addEventListener("toggle", () => {
     if (anchorBox.open) {
@@ -1372,18 +1247,15 @@ function injectBookFormFields() {
     const targetType = anchorType.value === "personage" ? "personage" : "anker";
     const store = loadStore();
     const current = normalizeEntry(store[key]);
-    const selectedOpt = bookPicker.options[bookPicker.selectedIndex];
-    const pickerTitle = selectedOpt && selectedOpt.value ? selectedOpt.dataset.title : "";
-    const pickerAuthor = selectedOpt && selectedOpt.value ? selectedOpt.dataset.author : "";
 
-    const resolvedTitle =
-      pickerTitle || titleInput?.value?.trim() || current.displayTitle || key.split("::")[0];
-    if (pickerTitle || titleInput?.value?.trim()) {
-      current.displayTitle = pickerTitle || titleInput.value.trim();
+    if (titleInput?.value?.trim()) {
+      current.displayTitle = titleInput.value.trim();
     }
-    if (pickerAuthor || authorInput?.value?.trim()) {
-      current.displayAuthor = pickerAuthor || authorInput.value.trim();
+    if (authorInput?.value?.trim()) {
+      current.displayAuthor = authorInput.value.trim();
     }
+    current.lastTrackedPage = targetPage;
+    current.pageUpdatedAt = Date.now();
 
     if (editingAnchorId) {
       current.anchors = current.anchors.map((a) =>
@@ -1401,19 +1273,13 @@ function injectBookFormFields() {
     }
 
     current.anchors.sort((a, b) => a.page - b.page);
-    if (targetPage >= 0) {
-      current.lastTrackedPage = targetPage;
-      current.pageUpdatedAt = Date.now();
-    }
     store[key] = current;
     saveStore(store);
-    const parsedTotal =
-      totalPagesInput && totalPagesInput.value !== "" ? Number(totalPagesInput.value) : null;
-    updateHeaderStatusLine(resolvedTitle, targetPage, parsedTotal);
     populateBookPicker();
     resetEditor();
     renderAnchors();
     renderCardLatestAnchors();
+    updateHeaderStatusLine(Number(totalPagesInput?.value) || null);
   });
 
   anchorCancel.addEventListener("click", resetEditor);
@@ -1425,24 +1291,18 @@ function injectBookFormFields() {
     const current = normalizeEntry(store[key]);
     current.sourceNote = sourceInput.value.trim();
     current.savedMood = moodSelect.value;
-    const resolvedTitle = titleInput?.value?.trim() || current.displayTitle || key.split("::")[0];
     if (titleInput?.value?.trim()) {
       current.displayTitle = titleInput.value.trim();
     }
     if (authorInput?.value?.trim()) {
       current.displayAuthor = authorInput.value.trim();
     }
-    const numericPage = Number(pageInput?.value);
-    if (Number.isFinite(numericPage) && numericPage >= 0) {
-      current.lastTrackedPage = numericPage;
-      current.pageUpdatedAt = Date.now();
-      const parsedTotal =
-        totalPagesInput && totalPagesInput.value !== "" ? Number(totalPagesInput.value) : null;
-      updateHeaderStatusLine(resolvedTitle, numericPage, parsedTotal);
-    }
+    current.lastTrackedPage = Math.max(0, Number(pageInput?.value) || 0);
+    current.pageUpdatedAt = Date.now();
     store[key] = current;
     saveStore(store);
     renderCardLatestAnchors();
+    updateHeaderStatusLine(Number(totalPagesInput?.value) || null);
   });
 
   exportBtn.addEventListener("click", () => {
@@ -1464,8 +1324,8 @@ function injectBookFormFields() {
       saveStore(merged);
       populateBookPicker();
       hydrateBook();
-      updateHeaderStatusLine();
       renderCardLatestAnchors();
+      updateHeaderStatusLine();
       transferStatus.textContent = "Notities samengevoegd en geladen.";
     } catch {
       transferStatus.textContent = "Kon dit JSON-bestand niet lezen.";
@@ -1484,6 +1344,70 @@ function injectBookFormFields() {
   hydrateBook();
 }
 
+async function loadOwnBookRecommendation() {
+  ensureExtensionStyles();
+  if (document.getElementById("jkbOwnBookCard")) return;
+  try {
+    const res = await fetch("./aanbeveling-eigenboek.json", { cache: "no-cache" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.type !== "aanbeveling-eigenboek" || !data.titel) return;
+
+    const card = document.createElement("aside");
+    card.id = "jkbOwnBookCard";
+    card.setAttribute(
+      "aria-label",
+      data.label || "Geschreven door de maker van deze app"
+    );
+    card.style.margin = "1.25rem auto";
+    card.style.maxWidth = "720px";
+    card.style.padding = "0.85rem 1rem";
+    card.style.border = `1px solid ${LILAC_BORDER}`;
+    card.style.borderRadius = "8px";
+    card.style.background = LILAC_BG;
+
+    const badge = document.createElement("p");
+    badge.textContent = data.label || "Geschreven door de maker van deze app";
+    badge.style.margin = "0 0 0.25rem";
+    badge.style.fontSize = "0.8rem";
+    badge.style.fontWeight = "600";
+    badge.style.color = LILAC_PURPLE;
+
+    const heading = document.createElement("strong");
+    heading.textContent = data.ondertitel
+      ? `${data.titel} — ${data.ondertitel}`
+      : data.titel;
+
+    card.appendChild(badge);
+    card.appendChild(heading);
+
+    if (data.omschrijving) {
+      const desc = document.createElement("p");
+      desc.textContent = data.omschrijving;
+      desc.style.margin = "0.35rem 0 0";
+      desc.style.fontSize = "0.9rem";
+      card.appendChild(desc);
+    }
+
+    if (data.url && /^https?:\/\//i.test(data.url)) {
+      const link = document.createElement("a");
+      link.href = data.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = data.linkTekst || "Bekijk het boek";
+      link.style.display = "inline-block";
+      link.style.marginTop = "0.5rem";
+      link.style.color = LILAC_PURPLE;
+      link.style.fontWeight = "600";
+      card.appendChild(link);
+    }
+
+    document.body.appendChild(card);
+  } catch {
+    // Stil overslaan als aanbeveling-eigenboek.json ontbreekt of niet leesbaar is
+  }
+}
+
 let isApplyingEnhancements = false;
 let scheduledRefresh = null;
 
@@ -1491,12 +1415,13 @@ function refreshEnhancements() {
   if (isApplyingEnhancements) return;
   isApplyingEnhancements = true;
   try {
+    ensureExtensionStyles();
     bindTopBarWhereWasIButton();
     injectReviewShortcutButtons();
     bindCardDeleteButtons();
     syncActiveCardPageTimestamps();
-    updateHeaderStatusLine();
     renderCardLatestAnchors();
+    updateHeaderStatusLine();
     injectBookFormFields();
   } finally {
     isApplyingEnhancements = false;
@@ -1513,6 +1438,7 @@ function scheduleRefresh() {
 
 function startObserver() {
   refreshEnhancements();
+  loadOwnBookRecommendation();
   const observer = new MutationObserver(scheduleRefresh);
   observer.observe(document.body, { childList: true, subtree: true });
 }
