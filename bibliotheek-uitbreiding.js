@@ -1,8 +1,8 @@
 const STORAGE_KEY = "jkb_extra_v1";
-const LILAC_PURPLE = "#8b5cf6";
-const LILAC_BORDER = "rgba(139, 92, 246, 0.45)";
-const LILAC_BG = "rgba(196, 181, 253, 0.16)";
-const LILAC_GLOW = "rgba(167, 139, 250, 0.28)";
+const LILAC_PURPLE = "#5c54a4";
+const LILAC_BORDER = "rgba(92, 84, 164, 0.35)";
+const LILAC_BG = "rgba(92, 84, 164, 0.08)";
+const LILAC_GLOW = "rgba(92, 84, 164, 0.22)";
 
 function ensureExtensionStyles() {
   if (document.getElementById("jkbExtensionStyles")) return;
@@ -78,17 +78,17 @@ function ensureExtensionStyles() {
     }
     .jkb-format-filter-btn {
       padding: 0.35rem 0.75rem;
-      border: 1px solid rgba(139, 92, 246, 0.45);
+      border: 1px solid rgba(0, 0, 0, 0.14);
       border-radius: 999px;
       background: transparent;
-      color: inherit;
+      color: #4b4856;
       cursor: pointer;
       font-size: 0.88rem;
-      font-weight: 600;
+      font-weight: 400;
     }
     .jkb-format-filter-btn[aria-pressed="true"] {
-      background: #8b5cf6;
-      border-color: #8b5cf6;
+      background: #5c54a4;
+      border-color: #5c54a4;
       color: #ffffff;
     }
   `;
