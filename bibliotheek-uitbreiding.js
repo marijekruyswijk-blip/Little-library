@@ -1370,37 +1370,10 @@ function findFilterTabsContainer() {
 function syncOwnBookCardDimensions(card) {
   if (!card || !card.isConnected) return;
 
-  const firstJumpBtn = document.querySelector(".jkb-summary-jump-btn");
-  const sampleBookCard = firstJumpBtn ? findCardContainer(firstJumpBtn) : null;
-  const filterRow = findFilterTabsContainer();
-  const referenceEl = sampleBookCard || filterRow;
-
-  if (!referenceEl) {
-    card.style.width = "100%";
-    card.style.maxWidth = "none";
-    card.style.margin = "0.75rem 0 1rem";
-    return;
-  }
-
-  const refRect = referenceEl.getBoundingClientRect();
-  const parentRect = card.parentElement ? card.parentElement.getBoundingClientRect() : null;
-
-  if (refRect.width > 0) {
-    card.style.width = `${Math.round(refRect.width)}px`;
-    card.style.maxWidth = "100%";
-  } else {
-    card.style.width = "100%";
-    card.style.maxWidth = "none";
-  }
-
-  if (parentRect && refRect.width > 0) {
-    const leftOffset = Math.max(0, Math.round(refRect.left - parentRect.left));
-    card.style.marginLeft = `${leftOffset}px`;
-    card.style.marginRight = "0";
-  } else {
-    card.style.marginLeft = "0";
-    card.style.marginRight = "0";
-  }
+  card.style.width = "100%";
+  card.style.maxWidth = "none";
+  card.style.marginLeft = "0";
+  card.style.marginRight = "0";
   card.style.marginTop = "0.75rem";
   card.style.marginBottom = "1rem";
 }
