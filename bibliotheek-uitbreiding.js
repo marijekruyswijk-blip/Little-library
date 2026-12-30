@@ -1276,62 +1276,6 @@ function injectBookFormFields() {
   wrapper.className = "jkb-extra-fields";
   wrapper.innerHTML = `
     <div style="margin: 0.75rem 0;">
-      <label for="jkbBookFormat" style="display:block;font-weight:600;">
-        Type uitgave
-      </label>
-      <select id="jkbBookFormat" style="width:100%;padding:0.45rem;margin-top:0.25rem;">
-        <option value="boek">Boek (pagina's)</option>
-        <option value="luisterboek">Luisterboek (tijd)</option>
-      </select>
-    </div>
-    <div
-      id="jkbAudioFields"
-      style="display:none;margin:0.75rem 0;padding:0.65rem;border:1px solid ${LILAC_BORDER};border-radius:8px;background:${LILAC_BG};"
-    >
-      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
-        <div style="flex:1;min-width:140px;">
-          <label for="jkbAudioListened" style="display:block;font-weight:600;font-size:0.9rem;">
-            Geluisterde tijd (u:mm)
-          </label>
-          <input
-            id="jkbAudioListened"
-            type="text"
-            placeholder="Bijv. 2:15 of 135"
-            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
-          />
-        </div>
-        <div style="flex:1;min-width:140px;">
-          <label for="jkbAudioTotal" style="display:block;font-weight:600;font-size:0.9rem;">
-            Totale duur (u:mm)
-          </label>
-          <input
-            id="jkbAudioTotal"
-            type="text"
-            placeholder="Bijv. 8:30 of 510"
-            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
-          />
-        </div>
-      </div>
-      <div style="margin-top:0.5rem;">
-        <label for="jkbAudioSpeed" style="display:block;font-weight:600;font-size:0.9rem;">
-          Afspeelsnelheid
-        </label>
-        <select id="jkbAudioSpeed" style="width:100%;padding:0.4rem;margin-top:0.2rem;">
-          <option value="0.75">0.75x</option>
-          <option value="1" selected>1x (normaal)</option>
-          <option value="1.15">1.15x</option>
-          <option value="1.25">1.25x</option>
-          <option value="1.5">1.5x</option>
-          <option value="1.75">1.75x</option>
-          <option value="2">2x</option>
-        </select>
-      </div> 
-     <p
-        id="jkbAudioRemaining"
-        style="margin:0.45rem 0 0;font-size:0.875rem;font-weight:600;color:${LILAC_PURPLE};"
-      ></p>
-    </div>
-    <div style="margin: 0.75rem 0;">
       <label for="jkbSourceNote" style="display:block;font-weight:600;">
         Waarom op je lijst? (optioneel)
       </label>
@@ -1399,20 +1343,96 @@ function injectBookFormFields() {
     </div>
   `;
 
-  saveButton.parentElement.insertBefore(wrapper, saveButton);
-
   const titleInput = findFieldByLabel(container, "titel");
   const authorInput = findFieldByLabel(container, "auteur");
   const pageInput = findFieldByLabel(container, "huidige pagina");
   const totalPagesInput =
     findFieldByLabel(container, "totaal aantal pagina") ||
     findFieldByLabel(container, "aantal pagina");
-  const formatSelect = wrapper.querySelector("#jkbBookFormat");
-  const audioFields = wrapper.querySelector("#jkbAudioFields");
-  const audioListened = wrapper.querySelector("#jkbAudioListened");
-  const audioTotal = wrapper.querySelector("#jkbAudioTotal");
-  const audioSpeed = wrapper.querySelector("#jkbAudioSpeed");
-  const audioRemaining = wrapper.querySelector("#jkbAudioRemaining");
+
+  const formatSection = document.createElement("div");
+  formatSection.className = "jkb-format-section";
+  formatSection.innerHTML = `
+    <div style="margin: 0.75rem 0;">
+      <label for="jkbBookFormat" style="display:block;font-weight:600;">
+        Type uitgave
+      </label>
+      <select id="jkbBookFormat" style="width:100%;padding:0.45rem;margin-top:0.25rem;">
+        <option value="boek">Boek (pagina's)</option>
+        <option value="luisterboek">Luisterboek (tijd)</option>
+      </select>
+    </div>
+    <div
+      id="jkbAudioFields"
+      style="display:none;margin:0.75rem 0;padding:0.65rem;border:1px solid ${LILAC_BORDER};border-radius:8px;background:${LILAC_BG};"
+    >
+      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+        <div style="flex:1;min-width:140px;">
+          <label for="jkbAudioListened" style="display:block;font-weight:600;font-size:0.9rem;">
+            Geluisterde tijd (u:mm)
+          </label>
+          <input
+            id="jkbAudioListened"
+            type="text"
+            placeholder="Bijv. 2:15 of 135"
+            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
+          />
+        </div>
+        <div style="flex:1;min-width:140px;">
+          <label for="jkbAudioTotal" style="display:block;font-weight:600;font-size:0.9rem;">
+            Totale duur (u:mm)
+          </label>
+          <input
+            id="jkbAudioTotal"
+            type="text"
+            placeholder="Bijv. 8:30 of 510"
+            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
+          />
+        </div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <label for="jkbAudioSpeed" style="display:block;font-weight:600;font-size:0.9rem;">
+          Afspeelsnelheid
+        </label>
+        <select id="jkbAudioSpeed" style="width:100%;padding:0.4rem;margin-top:0.2rem;">
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1x (normaal)</option>
+          <option value="1.15">1.15x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="1.75">1.75x</option>
+          <option value="2">2x</option>
+        </select>
+      </div>
+      <p
+        id="jkbAudioRemaining"
+        style="margin:0.45rem 0 0;font-size:0.875rem;font-weight:600;color:${LILAC_PURPLE};"
+      ></p>
+    </div>
+  `;
+
+  saveButton.parentElement.insertBefore(wrapper, saveButton);
+
+  const pageRow =
+    pageInput &&
+    pageInput.parentElement &&
+    pageInput.parentElement !== container &&
+    pageInput.parentElement.querySelectorAll("input, select, textarea").length === 1
+      ? pageInput.parentElement
+      : pageInput;
+
+  if (pageRow && pageRow.parentElement) {
+    pageRow.parentElement.insertBefore(formatSection, pageRow);
+  } else {
+    wrapper.prepend(formatSection);
+  }
+
+  const formatSelect = formatSection.querySelector("#jkbBookFormat");
+  const audioFields = formatSection.querySelector("#jkbAudioFields");
+  const audioListened = formatSection.querySelector("#jkbAudioListened");
+  const audioTotal = formatSection.querySelector("#jkbAudioTotal");
+  const audioSpeed = formatSection.querySelector("#jkbAudioSpeed");
+  const audioRemaining = formatSection.querySelector("#jkbAudioRemaining");
   const bookPicker = wrapper.querySelector("#jkbBookPicker");
   const latestBanner = wrapper.querySelector("#jkbLatestAnchorBanner");
   const anchorBox = wrapper.querySelector("#jkbAnchorBox");
