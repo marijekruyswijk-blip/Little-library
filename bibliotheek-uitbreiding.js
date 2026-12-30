@@ -381,7 +381,10 @@ function exportExtraNotes() {
 function findFieldByLabel(container, labelPart) {
   const needle = labelPart.toLowerCase();
   const labels = [...container.querySelectorAll("label")];
-  const match = labels.find((el) => el.textContent.toLowerCase().includes(needle));
+  const match = labels.find((el) => {
+    const txt = el.textContent.toLowerCase();
+    return txt.includes(needle) && !txt.includes("open library") && !txt.includes("zoek");
+  });
 
   if (match) {
     if (match.htmlFor) {
@@ -1740,35 +1743,40 @@ function injectBookFormFields() {
 
   anchorCancel.addEventListener("click", resetEditor);
 
-  saveButton.addEventListener("click", () => {
-    const key = activeKey();
-    if (key === "::") return;
-    const store = loadStore();
-    const current = normalizeEntry(store[key]);
-    const audio = isAudioSelected();
+  saveButton.addEventListener(
+    "click",
+    () => {
+      const key = activeKey();
+      if (key === "::") return;
+      const store = loadStore();
+      const current = normalizeEntry(store[key]);
+      const audio = isAudioSelected();
 
-    current.format = audio ? "luisterboek" : "boek";
-    current.sourceNote = sourceInput.value.trim();
-    current.savedMood = moodSelect.value;
-    if (titleInput?.value?.trim()) {
-      current.displayTitle = titleInput.value.trim();
-    }
-    if (authorInput?.value?.trim()) {
-      current.displayAuthor = authorInput.value.trim();
-    }
-    if (audio) {
-      current.listenedMinutes = parseDurationToMinutes(audioListened.value) ?? 0;
-      current.totalMinutes = parseDurationToMinutes(audioTotal.value);
-      current.playbackSpeed = normalizePlaybackSpeed(audioSpeed.value);
-    } else {
-      current.lastTrackedPage = Math.max(0, Number(pageInput?.value) || 0);
-    }
-    current.pageUpdatedAt = Date.now();
-    store[key] = current;
-    saveStore(store);
-    renderCardLatestAnchors();
-    updateHeaderStatusLine(Number(totalPagesInput?.value) || null);
-  });
+      current.format = audio ? "luisterboek" : "boek";
+      current.sourceNote = sourceInput.value.trim();
+      current.savedMood = moodSelect.value;
+      const cleanTitle = titleInput?.value?.trim() || lastTypedTitle;
+      const cleanAuthor = authorInput?.value?.trim() || lastTypedAuthor;
+      if (cleanTitle) current.displayTitle = cleanTitle;
+      if (cleanAuthor) current.displayAuthor = cleanAuthor;
+      if (audio) {
+        current.listenedMinutes = parseDurationToMinutes(audioListened.value) ?? 0;
+        current.totalMinutes = parseDurationToMinutes(audioTotal.value);
+        current.playbackSpeed = normalizePlaybackSpeed(audioSpeed.value);
+      } else {
+        current.lastTrackedPage = Math.max(0, Number(pageInput?.value) || 0);
+      }
+      current.pageUpdatedAt = Date.now();
+      store[key] = current;
+      saveStore(store);
+      setTimeout(() => {
+        renderCardLatestAnchors();
+        renderFormatFilterBar();
+        updateHeaderStatusLine(Number(totalPagesInput?.value) || null);
+      }, 150);
+    },
+    true
+  );
 
   exportBtn.addEventListener("click", () => {
     exportExtraNotes();
@@ -1963,10 +1971,34 @@ function applyFormatFilterToCards() {
   return counts;
 }
 
+function findLibrarySearchAnchor() {
+  const input = [...document.querySelectorAll('input[type="search"], input[type="text"], input:not([type])')].find(
+    (el) => {
+      if (
+        el.closest(".jkb-extra-fields, .jkb-format-section, .jkb-inline-anchor-editor")
+      ) {
+        return false;
+      }
+      const hint = (
+        (el.placeholder || "") +
+        " " +
+        (el.getAttribute("aria-label") || "")
+      ).toLowerCase();
+      return hint.includes("zoek") && !hint.includes("open library") && !hint.includes("isbn");
+    }
+  );
+  if (!input) return null;
+
+  const row = input.parentElement;
+  return row && row !== document.body && row.querySelectorAll("input").length === 1
+    ? row
+    : input;
+}
+
 function renderFormatFilterBar() {
-  const filterRow = findFilterTabsContainer();
+  const anchor = findLibrarySearchAnchor() || findFilterTabsContainer();
   const counts = applyFormatFilterToCards();
-  if (!filterRow || !filterRow.parentElement) return;
+  if (!anchor || !anchor.parentElement) return;
 
   let bar = document.getElementById("jkbFormatFilterBar");
   if (!bar) {
@@ -1974,9 +2006,9 @@ function renderFormatFilterBar() {
     bar.id = "jkbFormatFilterBar";
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Filter op type uitgave");
-    filterRow.insertAdjacentElement("afterend", bar);
-  } else if (bar.previousElementSibling !== filterRow) {
-    filterRow.insertAdjacentElement("afterend", bar);
+    anchor.insertAdjacentElement("afterend", bar);
+  } else if (bar.previousElementSibling !== anchor) {
+    anchor.insertAdjacentElement("afterend", bar);
   }
 
   const options = [
