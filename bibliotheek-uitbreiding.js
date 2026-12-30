@@ -292,6 +292,69 @@ function extractBookFromCard(triggerEl) {
   return { title, author, currentPage, card };
 }
 
+function deleteBookFromStore(title, author) {
+  const store = loadStore();
+  const exactKey = makeBookKey(title, author);
+  const cleanTitle = (title || "").trim().toLowerCase();
+  let changed = false;
+
+  if (store[exactKey]) {
+    delete store[exactKey];
+    changed = true;
+  } else if (cleanTitle) {
+    Object.keys(store).forEach((key) => {
+      if (!key.includes("::")) return;
+      const [storedTitle] = key.split("::");
+      if (storedTitle === cleanTitle) {
+        delete store[key];
+        changed = true;
+      }
+    });
+  }
+
+  if (changed) saveStore(store);
+  return changed;
+}
+
+function bindCardDeleteButtons() {
+  const buttons = [...document.querySelectorAll("button")];
+  buttons.forEach((btn) => {
+    if (btn.closest(".jkb-extra-fields")) return;
+    if (btn.dataset.jkbDeleteBound === "1") return;
+    const label = `${btn.textContent} ${btn.getAttribute("aria-label") || ""} ${
+      btn.title || ""
+    }`
+      .trim()
+      .toLowerCase();
+    if (!/verwijder|wis\b|delete/.test(label)) return;
+    if (/omslag/.test(label)) return;
+
+    const cardInfo = extractBookFromCard(btn);
+    if (!cardInfo) return;
+
+    btn.dataset.jkbDeleteBound = "1";
+    btn.addEventListener("click", () => {
+      const targetTitle = cardInfo.title;
+      const targetAuthor = cardInfo.author;
+      setTimeout(() => {
+        const stillPresent = [...document.querySelectorAll(".jkb-summary-jump-btn")].some(
+          (jumpBtn) => {
+            const info = extractBookFromCard(jumpBtn);
+            return (
+              info &&
+              makeBookKey(info.title, info.author) ===
+                makeBookKey(targetTitle, targetAuthor)
+            );
+          }
+        );
+        if (!stillPresent) {
+          deleteBookFromStore(targetTitle, targetAuthor);
+        }
+      }, 250);
+    });
+  });
+}
+
 function renderCardLatestAnchors() {
   const store = loadStore();
   document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
@@ -345,20 +408,6 @@ function getKnownBooks(formTitle, formAuthor, formPage) {
       title: info.title,
       author: info.author,
       currentPage: info.currentPage,
-    });
-  });
-
-  const store = loadStore();
-  Object.keys(store).forEach((key) => {
-    if (!key.includes("::") || booksMap.has(key)) return;
-    const [storedTitle, storedAuthor] = key.split("::");
-    if (!storedTitle) return;
-    const entry = normalizeEntry(store[key]);
-    const lastAnchor = getLatestAnchor(entry);
-    booksMap.set(key, {
-      title: entry.displayTitle || formatDisplayLabel(storedTitle),
-      author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
-      currentPage: lastAnchor ? lastAnchor.page : 0,
     });
   });
 
@@ -665,10 +714,15 @@ function injectBookFormFields() {
       latestBanner.textContent = `Laatste ankerzin (p. ${latest.page} · ${latestLabel}): ${latest.text}`;
       latestBanner.style.display = "block";
     } else {
+      const activeKeys = new Set(
+        getKnownBooks(titleInput?.value, authorInput?.value, pageInput?.value).map(
+          (b) => b.key
+        )
+      );
       const fallbackLatest = getLatestAnchor(entry);
       if (key === "::" || !fallbackLatest) {
         const allSaved = Object.entries(store)
-          .filter(([k]) => k.includes("::"))
+          .filter(([k]) => k.includes("::") && activeKeys.has(k))
           .map(([k, raw]) => {
             const [t] = k.split("::");
             const normalized = normalizeEntry(raw);
@@ -888,6 +942,7 @@ function refreshEnhancements() {
   try {
     bindTopBarWhereWasIButton();
     injectReviewShortcutButtons();
+    bindCardDeleteButtons();
     renderCardLatestAnchors();
     injectBookFormFields();
   } finally {
