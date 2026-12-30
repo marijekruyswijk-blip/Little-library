@@ -532,7 +532,9 @@ function extractBookFromCard(triggerEl) {
   const title = titleEl ? titleEl.textContent.trim() : "";
 
   const authorEl = card.querySelector(".book-author, [class*='author']");
-  let author = authorEl ? authorEl.textContent.trim() : "";
+  let author = authorEl
+    ? authorEl.textContent.replace(/^door\s+/i, "").trim()
+    : "";
 
   const rawText = card.innerText || card.textContent || "";
   if (!author && title) {
@@ -1060,16 +1062,22 @@ function syncCardNativePageDisplay(card, isAudio) {
       return;
     }
 
+    const rowText = (el.textContent || "").replace(/\s+/g, " ").trim();
+    const isPageProgressRow =
+      el.querySelectorAll('input[type="number"], input[inputmode="numeric"]').length >= 1 &&
+      /\bpagina\b/i.test(rowText) &&
+      rowText.length < 60 &&
+      !el.querySelector("h1, h2, h3, h4, button, img");
+
     const isNumericInput =
       el.tagName === "INPUT" &&
       (el.type === "number" || el.getAttribute("inputmode") === "numeric");
+
     const isLeafText =
       el.children.length === 0 &&
-      /^(?:p\.|pag\.|pagina|blz\.|bladzijde)\s*\d+(?:\s*(?:van|\/)\s*\d+)?$|^\d+\s*(?:van|\/)\s*\d+\s*(?:p\.|pag\.|pagina(?:'s)?|blz\.)?$/i.test(
-        el.textContent.trim()
-      );
+      /^(?:pagina|van|p\.|pag\.|blz\.|bladzijde|\d+\s*%)$/i.test(rowText);
 
-    if (!isNumericInput && !isLeafText) return;
+    if (!isPageProgressRow && !isNumericInput && !isLeafText) return;
 
     if (isAudio) {
       if (el.dataset.jkbHiddenPageUi !== "1") {
