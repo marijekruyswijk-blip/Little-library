@@ -1459,9 +1459,21 @@ function injectBookFormFields() {
 
   let editingAnchorId = null;
 
+  let lastTypedTitle = titleInput?.value?.trim() || "";
+  let lastTypedAuthor = authorInput?.value?.trim() || "";
+
+  titleInput?.addEventListener("input", () => {
+    if (titleInput.value.trim()) lastTypedTitle = titleInput.value.trim();
+  });
+  authorInput?.addEventListener("input", () => {
+    if (authorInput.value.trim()) lastTypedAuthor = authorInput.value.trim();
+  });
+
   function activeKey() {
     if (bookPicker.value) return bookPicker.value;
-    return makeBookKey(titleInput?.value, authorInput?.value);
+    const t = titleInput?.value?.trim() || lastTypedTitle;
+    const a = authorInput?.value?.trim() || lastTypedAuthor;
+    return makeBookKey(t, a);
   }
 
   function isAudioSelected() {
