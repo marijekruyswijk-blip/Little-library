@@ -45,6 +45,28 @@ function normalizeEntry(raw) {
   };
 }
 
+function getLatestAnchor(entry, maxPage = null) {
+  const valid = entry.anchors
+    .filter((item) => maxPage == null || item.page <= maxPage)
+    .sort((a, b) => a.page - b.page);
+  return valid.length > 0 ? valid[valid.length - 1] : null;
+}
+
+function findEntryForBook(store, title, author) {
+  const exactKey = makeBookKey(title, author);
+  if (store[exactKey]) return normalizeEntry(store[exactKey]);
+
+  const cleanTitle = (title || "").trim().toLowerCase();
+  if (!cleanTitle) return normalizeEntry(null);
+
+  const fallbackKey = Object.keys(store).find((key) => {
+    if (!key.includes("::")) return false;
+    const [storedTitle] = key.split("::");
+    return storedTitle === cleanTitle;
+  });
+  return fallbackKey ? normalizeEntry(store[fallbackKey]) : normalizeEntry(null);
+}
+
 function mergeImportedStore(existingStore, importedPayload) {
   const merged = { ...existingStore };
   const source =
@@ -106,6 +128,19 @@ function exportExtraNotes() {
   URL.revokeObjectURL(url);
 }
 
+function setInputValue(input, value) {
+  if (!input || value == null) return;
+  const proto = Object.getPrototypeOf(input);
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  if (setter) {
+    setter.call(input, String(value));
+  } else {
+    input.value = String(value);
+  }
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function findFieldByLabel(container, labelPart) {
   const labels = [...container.querySelectorAll("label")];
   const match = labels.find((el) =>
@@ -117,9 +152,10 @@ function findFieldByLabel(container, labelPart) {
 }
 
 function findBookFormContainer() {
-  const heading = [...document.querySelectorAll("h1, h2, h3, h4")].find(
-    (el) => el.textContent.trim().toLowerCase() === "boek toevoegen"
-  );
+  const heading = [...document.querySelectorAll("h1, h2, h3, h4")].find((el) => {
+    const txt = el.textContent.trim().toLowerCase();
+    return txt === "boek toevoegen" || txt === "boek bewerken";
+  });
   if (!heading) return null;
 
   let node = heading.parentElement;
@@ -135,6 +171,147 @@ function findBookFormContainer() {
   }
   return heading.closest("dialog, form, section, div");
 }
+
+function findCardContainer(triggerEl) {
+  let card = triggerEl.parentElement;
+  while (card && card !== document.body) {
+    const headings = [...card.querySelectorAll("h1, h2, h3, h4, strong, b")];
+    const hasTitle = headings.some((el) => {
+      const t = el.textContent.trim();
+      return (
+        t.length > 0 &&
+        t.length < 140 &&
+        !/^(review|waar was ik|boek toevoegen|jouw kleine bibliotheek)$/i.test(t)
+      );
+    });
+    const multipleCards = card.querySelectorAll(".jkb-summary-jump-btn").length > 1;
+    if (multipleCards) return null;
+    if (hasTitle) return card;
+    card = card.parentElement;
+  }
+  return null;
+}
+
+function extractBookFromCard(triggerEl) {
+  const card = findCardContainer(triggerEl);
+  if (!card) return null;
+
+  const titleEl = card.querySelector("h1, h2, h3, h4, .book-title, [class*='title']");
+  const title = titleEl ? titleEl.textContent.trim() : "";
+
+  const authorEl = card.querySelector(".book-author, [class*='author']");
+  let author = authorEl ? authorEl.textContent.trim() : "";
+
+  const rawText = card.innerText || card.textContent || "";
+  if (!author && title) {
+    const lines = rawText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const titleIdx = lines.findIndex((l) => l === title);
+    if (titleIdx >= 0 && lines[titleIdx + 1]) {
+      const candidate = lines[titleIdx + 1];
+      if (!/^(review|waar was ik|bewerk|p\.|pagina|\d+)/i.test(candidate)) {
+        author = candidate;
+      }
+    }
+  }
+
+  let currentPage = null;
+  const pageMatch = rawText.match(/(?:p\.|pagina)\s*(\d+)|(\d+)\s*\/\s*\d+/i);
+  if (pageMatch) {
+    currentPage = Number(pageMatch[1] || pageMatch[2]);
+  }
+
+  if (!title) return null;
+  return { title, author, currentPage, card };
+}
+
+function renderCardLatestAnchors() {
+  const store = loadStore();
+  document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
+    const info = extractBookFromCard(btn);
+    if (!info || !info.card) return;
+
+    const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
+    const entry = findEntryForBook(store, info.title, info.author);
+    const latest = getLatestAnchor(entry, info.currentPage);
+
+    if (!latest) {
+      if (existingLine) existingLine.remove();
+      return;
+    }
+
+    const label = latest.type === "personage" ? "Personage" : "Ankerzin";
+    const text = `p. ${latest.page} · ${label}: ${latest.text}`;
+
+    if (existingLine) {
+      if (existingLine.textContent !== text) {
+        existingLine.textContent = text;
+        existingLine.title = text;
+      }
+      return;
+    }
+
+    const line = document.createElement("p");
+    line.className = "jkb-card-latest-anchor";
+    line.textContent = text;
+    line.title = text;
+    line.style.margin = "0.35rem 0 0";
+    line.style.fontSize = "0.85rem";
+    line.style.opacity = "0.85";
+    line.style.whiteSpace = "nowrap";
+    line.style.overflow = "hidden";
+    line.style.textOverflow = "ellipsis";
+
+    const actionRow = btn.parentElement || info.card;
+    actionRow.insertAdjacentElement("afterend", line);
+  });
+}
+
+function getKnownBooks(formTitle, formAuthor, formPage) {
+  const booksMap = new Map();
+
+  document.querySelectorAll(".jkb-summary-jump-btn").forEach((btn) => {
+    const info = extractBookFromCard(btn);
+    if (!info) return;
+    const key = makeBookKey(info.title, info.author);
+    booksMap.set(key, {
+      title: info.title,
+      author: info.author,
+      currentPage: info.currentPage,
+    });
+  });
+
+  const store = loadStore();
+  Object.keys(store).forEach((key) => {
+    if (!key.includes("::") || booksMap.has(key)) return;
+    const [storedTitle, storedAuthor] = key.split("::");
+    if (!storedTitle) return;
+    const entry = normalizeEntry(store[key]);
+    const lastAnchor = getLatestAnchor(entry);
+    booksMap.set(key, {
+      title: storedTitle,
+      author: storedAuthor || "",
+      currentPage: lastAnchor ? lastAnchor.page : 0,
+    });
+  });
+
+  if (formTitle) {
+    const activeKey = makeBookKey(formTitle, formAuthor);
+    if (!booksMap.has(activeKey)) {
+      booksMap.set(activeKey, {
+        title: formTitle,
+        author: formAuthor || "",
+        currentPage: Number(formPage) || 0,
+      });
+    }
+  }
+
+  return [...booksMap.entries()].map(([key, info]) => ({ key, ...info }));
+}
+
+let pendingPrefill = null;
 
 function openAnchorBoxAndFocus() {
   const box = document.getElementById("jkbAnchorBox");
@@ -160,6 +337,8 @@ function findEditButtonInCard(card) {
 }
 
 function jumpToSummaryFromCard(reviewBtn) {
+  pendingPrefill = extractBookFromCard(reviewBtn);
+
   const card = reviewBtn.closest("article, li, section, div");
   const editBtn = card ? findEditButtonInCard(card) : null;
   if (editBtn) {
@@ -207,6 +386,25 @@ function injectReviewShortcutButtons() {
 function injectBookFormFields() {
   const container = findBookFormContainer();
   if (!container) return;
+
+  const existingPicker = container.querySelector("#jkbBookPicker");
+  if (existingPicker && pendingPrefill) {
+    const titleInput = findFieldByLabel(container, "titel");
+    const authorInput = findFieldByLabel(container, "auteur");
+    const pageInput = findFieldByLabel(container, "huidige pagina");
+    if (titleInput && !titleInput.value.trim()) {
+      setInputValue(titleInput, pendingPrefill.title);
+    }
+    if (authorInput && !authorInput.value.trim() && pendingPrefill.author) {
+      setInputValue(authorInput, pendingPrefill.author);
+    }
+    if (pageInput && pendingPrefill.currentPage != null) {
+      setInputValue(pageInput, pendingPrefill.currentPage);
+    }
+    pendingPrefill = null;
+    return;
+  }
+
   if (container.querySelector("#jkbSourceNote")) return;
 
   const saveButton = [...container.querySelectorAll("button")].find(
@@ -243,6 +441,18 @@ function injectBookFormFields() {
       <summary style="cursor:pointer;font-weight:600;">
         Waar was ik ook alweer? - klik om een korte samenvatting te schrijven
       </summary>
+      <div style="margin: 0.5rem 0;">
+        <label for="jkbBookPicker" style="display:block;font-size:0.875rem;margin-bottom:0.2rem;">
+          Kies een bestaand boek (vult titel, auteur en pagina automatisch aan):
+        </label>
+        <select id="jkbBookPicker" style="width:100%;padding:0.4rem;">
+          <option value="">— Gebruik ingevulde titel hierboven —</option>
+        </select>
+      </div>
+      <div
+        id="jkbLatestAnchorBanner"
+        style="display:none;margin:0.5rem 0;padding:0.55rem 0.7rem;border-left:3px solid currentColor;background:rgba(127,127,127,0.12);border-radius:4px;font-size:0.92rem;"
+      ></div>
       <ul id="jkbAnchorList" style="margin:0.5rem 0;padding-left:1.2rem;"></ul>
       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
         <input
@@ -279,6 +489,9 @@ function injectBookFormFields() {
   const titleInput = findFieldByLabel(container, "titel");
   const authorInput = findFieldByLabel(container, "auteur");
   const pageInput = findFieldByLabel(container, "huidige pagina");
+  const bookPicker = wrapper.querySelector("#jkbBookPicker");
+  const latestBanner = wrapper.querySelector("#jkbLatestAnchorBanner");
+  const anchorBox = wrapper.querySelector("#jkbAnchorBox");
   const sourceInput = wrapper.querySelector("#jkbSourceNote");
   const moodSelect = wrapper.querySelector("#jkbSavedMood");
   const anchorList = wrapper.querySelector("#jkbAnchorList");
@@ -294,6 +507,46 @@ function injectBookFormFields() {
 
   let editingAnchorId = null;
 
+  function activeKey() {
+    if (bookPicker.value) return bookPicker.value;
+    return makeBookKey(titleInput?.value, authorInput?.value);
+  }
+
+  function populateBookPicker() {
+    const known = getKnownBooks(titleInput?.value, authorInput?.value, pageInput?.value);
+    const currentSelection = bookPicker.value;
+    bookPicker.innerHTML = `<option value="">— Gebruik ingevulde titel hierboven —</option>`;
+
+    known.forEach((book) => {
+      const opt = document.createElement("option");
+      opt.value = book.key;
+      opt.dataset.title = book.title;
+      opt.dataset.author = book.author;
+      opt.dataset.page = String(book.currentPage ?? 0);
+      opt.textContent = book.author ? `${book.title} — ${book.author}` : book.title;
+      bookPicker.appendChild(opt);
+    });
+
+    const formKey = makeBookKey(titleInput?.value, authorInput?.value);
+    if (currentSelection && known.some((b) => b.key === currentSelection)) {
+      bookPicker.value = currentSelection;
+    } else if (formKey !== "::" && known.some((b) => b.key === formKey)) {
+      bookPicker.value = formKey;
+    } else if (known.length === 1 && !titleInput?.value?.trim()) {
+      bookPicker.value = known[0].key;
+      applySelectedBook(known[0]);
+    }
+  }
+
+  function applySelectedBook(book) {
+    if (!book) return;
+    if (titleInput && book.title) setInputValue(titleInput, book.title);
+    if (authorInput && book.author) setInputValue(authorInput, book.author);
+    if (pageInput && book.currentPage != null && Number(book.currentPage) > 0) {
+      setInputValue(pageInput, book.currentPage);
+    }
+  }
+
   function resetEditor() {
     editingAnchorId = null;
     anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
@@ -305,60 +558,91 @@ function injectBookFormFields() {
 
   function renderAnchors() {
     const store = loadStore();
-    const key = makeBookKey(titleInput?.value, authorInput?.value);
+    const key = activeKey();
     const currentPage = Math.max(0, Number(pageInput?.value) || 0);
     const entry = normalizeEntry(store[key]);
 
-    anchorList.innerHTML = "";
-    entry.anchors
+    const visible = entry.anchors
       .filter((item) => item.page <= currentPage)
-      .sort((a, b) => a.page - b.page)
-      .forEach((item) => {
-        const li = document.createElement("li");
-        li.style.marginBottom = "0.35rem";
+      .sort((a, b) => a.page - b.page);
 
-        const label = item.type === "personage" ? "Personage" : "Anker";
-        const span = document.createElement("span");
-        span.textContent = `p. ${item.page} · ${label}: ${item.text} `;
+    const latest = visible.length > 0 ? visible[visible.length - 1] : null;
+    if (latest) {
+      const latestLabel = latest.type === "personage" ? "Personage" : "Ankerzin";
+      latestBanner.textContent = `Laatste ankerzin (p. ${latest.page} · ${latestLabel}): ${latest.text}`;
+      latestBanner.style.display = "block";
+    } else {
+      const fallbackLatest = getLatestAnchor(entry);
+      if (key === "::" || !fallbackLatest) {
+        const allSaved = Object.entries(store)
+          .filter(([k]) => k.includes("::"))
+          .map(([k, raw]) => {
+            const [t] = k.split("::");
+            const item = getLatestAnchor(normalizeEntry(raw));
+            return item ? { title: t, ...item } : null;
+          })
+          .filter(Boolean);
 
-        const editBtn = document.createElement("button");
-        editBtn.type = "button";
-        editBtn.textContent = "Bewerken";
-        editBtn.style.marginLeft = "0.35rem";
-        editBtn.addEventListener("click", () => {
-          editingAnchorId = item.id;
-          anchorPage.value = String(item.page);
-          anchorType.value = item.type;
-          anchorText.value = item.text;
-          anchorAdd.textContent = "Bijwerken";
-          anchorCancel.style.display = "inline-block";
-          anchorText.focus();
-        });
+        if (key === "::" && allSaved.length > 0) {
+          const newest = allSaved[allSaved.length - 1];
+          latestBanner.textContent = `Laatste ankerzin (${newest.title}, p. ${newest.page}): ${newest.text}`;
+          latestBanner.style.display = "block";
+        } else {
+          latestBanner.style.display = "none";
+        }
+      } else {
+        latestBanner.style.display = "none";
+      }
+    }
 
-        const deleteBtn = document.createElement("button");
-        deleteBtn.type = "button";
-        deleteBtn.textContent = "Verwijderen";
-        deleteBtn.style.marginLeft = "0.25rem";
-        deleteBtn.addEventListener("click", () => {
-          const freshStore = loadStore();
-          const current = normalizeEntry(freshStore[key]);
-          current.anchors = current.anchors.filter((a) => a.id !== item.id);
-          freshStore[key] = current;
-          saveStore(freshStore);
-          if (editingAnchorId === item.id) resetEditor();
-          renderAnchors();
-        });
+    anchorList.innerHTML = "";
+    visible.forEach((item) => {
+      const li = document.createElement("li");
+      li.style.marginBottom = "0.35rem";
 
-        li.appendChild(span);
-        li.appendChild(editBtn);
-        li.appendChild(deleteBtn);
-        anchorList.appendChild(li);
+      const label = item.type === "personage" ? "Personage" : "Anker";
+      const span = document.createElement("span");
+      span.textContent = `p. ${item.page} · ${label}: ${item.text} `;
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.textContent = "Bewerken";
+      editBtn.style.marginLeft = "0.35rem";
+      editBtn.addEventListener("click", () => {
+        editingAnchorId = item.id;
+        anchorPage.value = String(item.page);
+        anchorType.value = item.type;
+        anchorText.value = item.text;
+        anchorAdd.textContent = "Bijwerken";
+        anchorCancel.style.display = "inline-block";
+        anchorText.focus();
       });
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.textContent = "Verwijderen";
+      deleteBtn.style.marginLeft = "0.25rem";
+      deleteBtn.addEventListener("click", () => {
+        const freshStore = loadStore();
+        const current = normalizeEntry(freshStore[key]);
+        current.anchors = current.anchors.filter((a) => a.id !== item.id);
+        freshStore[key] = current;
+        saveStore(freshStore);
+        if (editingAnchorId === item.id) resetEditor();
+        renderAnchors();
+        renderCardLatestAnchors();
+      });
+
+      li.appendChild(span);
+      li.appendChild(editBtn);
+      li.appendChild(deleteBtn);
+      anchorList.appendChild(li);
+    });
   }
 
   function hydrateBook() {
     const store = loadStore();
-    const key = makeBookKey(titleInput?.value, authorInput?.value);
+    const key = activeKey();
     const entry = normalizeEntry(store[key]);
     sourceInput.value = entry.sourceNote;
     moodSelect.value = entry.savedMood;
@@ -368,9 +652,28 @@ function injectBookFormFields() {
     renderAnchors();
   }
 
+  bookPicker.addEventListener("change", () => {
+    const selectedOpt = bookPicker.options[bookPicker.selectedIndex];
+    if (selectedOpt && selectedOpt.value) {
+      applySelectedBook({
+        title: selectedOpt.dataset.title || "",
+        author: selectedOpt.dataset.author || "",
+        currentPage: Number(selectedOpt.dataset.page) || 0,
+      });
+    }
+    hydrateBook();
+  });
+
+  anchorBox.addEventListener("toggle", () => {
+    if (anchorBox.open) {
+      populateBookPicker();
+      hydrateBook();
+    }
+  });
+
   anchorAdd.addEventListener("click", () => {
     const text = anchorText.value.trim();
-    const key = makeBookKey(titleInput?.value, authorInput?.value);
+    const key = activeKey();
     if (!text || key === "::") return;
 
     const targetPage = Math.max(0, Number(anchorPage.value) || 0);
@@ -396,14 +699,16 @@ function injectBookFormFields() {
     current.anchors.sort((a, b) => a.page - b.page);
     store[key] = current;
     saveStore(store);
+    populateBookPicker();
     resetEditor();
     renderAnchors();
+    renderCardLatestAnchors();
   });
 
   anchorCancel.addEventListener("click", resetEditor);
 
   saveButton.addEventListener("click", () => {
-    const key = makeBookKey(titleInput?.value, authorInput?.value);
+    const key = activeKey();
     if (key === "::") return;
     const store = loadStore();
     const current = normalizeEntry(store[key]);
@@ -411,6 +716,7 @@ function injectBookFormFields() {
     current.savedMood = moodSelect.value;
     store[key] = current;
     saveStore(store);
+    renderCardLatestAnchors();
   });
 
   exportBtn.addEventListener("click", () => {
@@ -430,7 +736,9 @@ function injectBookFormFields() {
       const parsed = JSON.parse(text);
       const merged = mergeImportedStore(loadStore(), parsed);
       saveStore(merged);
+      populateBookPicker();
       hydrateBook();
+      renderCardLatestAnchors();
       transferStatus.textContent = "Notities samengevoegd en geladen.";
     } catch {
       transferStatus.textContent = "Kon dit JSON-bestand niet lezen.";
@@ -444,12 +752,27 @@ function injectBookFormFields() {
     el?.addEventListener("change", hydrateBook);
   });
 
+  if (pendingPrefill) {
+    if (titleInput && !titleInput.value.trim()) {
+      setInputValue(titleInput, pendingPrefill.title);
+    }
+    if (authorInput && !authorInput.value.trim() && pendingPrefill.author) {
+      setInputValue(authorInput, pendingPrefill.author);
+    }
+    if (pageInput && pendingPrefill.currentPage != null) {
+      setInputValue(pageInput, pendingPrefill.currentPage);
+    }
+    pendingPrefill = null;
+  }
+
+  populateBookPicker();
   resetEditor();
   hydrateBook();
 }
 
 function refreshEnhancements() {
   injectReviewShortcutButtons();
+  renderCardLatestAnchors();
   injectBookFormFields();
 }
 
