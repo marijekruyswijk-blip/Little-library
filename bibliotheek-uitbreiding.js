@@ -489,18 +489,18 @@ function buildTopBarRecapItems() {
   activeBooks.forEach((book) => {
     const entry = findEntryForBook(store, book.title, book.author);
     const latest = getLatestAnchor(entry, book.currentPage);
-    if (latest) {
-      const label = latest.type === "personage" ? "Personage" : "Ankerzin";
+    const page =
+      book.currentPage != null && book.currentPage > 0
+        ? book.currentPage
+        : latest
+        ? latest.page
+        : null;
+
+    if (page != null && page > 0) {
       items.push({
         title: book.title,
         author: book.author,
-        detail: `p. ${latest.page} · ${label}: ${latest.text}`,
-      });
-    } else if (book.currentPage != null && book.currentPage > 0) {
-      items.push({
-        title: book.title,
-        author: book.author,
-        detail: `Gebleven op pagina ${book.currentPage} (nog geen ankerzin opgeslagen)`,
+        page,
       });
     }
   });
@@ -547,7 +547,7 @@ function showTopBarRecapNotice(anchorBtn) {
 
   if (items.length === 0) {
     const empty = document.createElement("p");
-    empty.textContent = "Je hebt nog geen opgeslagen pagina of ankerzin bij je huidige boeken.";
+    empty.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
     empty.style.margin = "0.4rem 0 0";
     notice.appendChild(empty);
   } else {
@@ -558,7 +558,7 @@ function showTopBarRecapNotice(anchorBtn) {
       const li = document.createElement("li");
       li.style.marginBottom = "0.25rem";
       const bookLabel = item.author ? `${item.title} (${item.author})` : item.title;
-      li.textContent = `${bookLabel} — ${item.detail}`;
+      li.textContent = `${bookLabel} — pagina ${item.page}`;
       list.appendChild(li);
     });
     notice.appendChild(list);
