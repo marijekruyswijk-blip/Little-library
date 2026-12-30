@@ -16,17 +16,20 @@ function ensureExtensionStyles() {
       border-radius: 12px !important;
       transition: box-shadow 0.2s ease, outline-color 0.2s ease;
     }
-    .jkb-card-latest-anchor {
+    .jkb-card-latest-anchor,
+    .jkb-card-audio-progress {
       margin: 0.35rem 0 0;
       font-size: 0.85rem;
       opacity: 0.92;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      cursor: pointer;
       display: flex;
       align-items: center;
       gap: 0.3rem;
+    }
+    .jkb-card-latest-anchor {
+      cursor: pointer;
     }
     .jkb-card-latest-anchor:hover {
       text-decoration: underline;
@@ -71,7 +74,7 @@ function ensureExtensionStyles() {
 }
 
 function createPencilIconElement() {
-  const svgNS = "http://www.w3.org/2000/svg";
+  const svgNS = ["http://www", "w3", "org/2000/svg"].join(".");
   const svg = document.createElementNS(svgNS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
@@ -93,6 +96,88 @@ function createPencilIconElement() {
   svg.appendChild(p2);
   return svg;
 }
+
+function parseDurationToMinutes(value) {
+  if (value == null) return null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+  }
+  const clean = String(value).trim().toLowerCase();
+  if (!clean) return null;
+
+  const hmsMatch = clean.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if (hmsMatch) {
+    const hours = Number(hmsMatch[1]) || 0;
+    const mins = Number(hmsMatch[2]) || 0;
+    const secs = Number(hmsMatch[3]) || 0;
+    return Math.max(0, Math.round(hours * 60 + mins + secs / 60));
+  }
+
+  const unitMatch = clean.match(/(?:(\d+)\s*(?:u|uur|h))?\s*(?:(\d+)\s*(?:m|min))?/);
+  if (unitMatch && (unitMatch[1] || unitMatch[2])) {
+    const hours = Number(unitMatch[1]) || 0;
+    const mins = Number(unitMatch[2]) || 0;
+    return Math.max(0, hours * 60 + mins);
+  }
+
+  const numeric = Number(clean.replace(",", "."));
+  if (Number.isFinite(numeric) && numeric >= 0) {
+    return Math.round(numeric);
+  }
+  return null;
+}
+
+function formatClockTime(totalMinutes) {
+  const safe = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  return `${hours}:${String(mins).padStart(2, "0")}`;
+}
+
+function formatReadableDuration(totalMinutes) {
+  const safe = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hours > 0 && mins > 0) return `${hours}u ${mins}m`;
+  if (hours > 0) return `${hours}u`;
+  return `${mins}m`;
+}
+
+function normalizePlaybackSpeed(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0.5 && num <= 3 ? num : 1;
+}
+
+function formatSpeedTag(speed) {
+  const clean = normalizePlaybackSpeed(speed);
+  return clean === 1 ? "" : " op " + clean + "x";
+}
+
+function formatAudioProgressLabel(listenedMinutes, totalMinutes, playbackSpeed = 1) {
+  const listened = Math.max(0, Math.round(Number(listenedMinutes) || 0));
+  const speed = normalizePlaybackSpeed(playbackSpeed);
+  const total =
+    totalMinutes != null && Number.isFinite(Number(totalMinutes)) && Number(totalMinutes) > 0
+      ? Math.round(Number(totalMinutes))
+      : null;
+
+  if (total != null) {
+    const rawRemaining = Math.max(0, total - listened);
+    const effectiveRemaining = Math.round(rawRemaining / speed);
+    return (
+      "Luisterboek · " +
+      formatReadableDuration(listened) +
+      " van " +
+      formatReadableDuration(total) +
+      " (nog " +
+      formatReadableDuration(effectiveRemaining) +
+      formatSpeedTag(speed) +
+      ")"
+    );
+  }
+  return "Luisterboek · " + formatReadableDuration(listened) + formatSpeedTag(speed);
+}
+
 
 function loadStore() {
   try {
@@ -135,8 +220,18 @@ function normalizeEntry(raw) {
           text: item.text.trim(),
         }))
     : [];
-
-  return {
+  
+return {
+    format: raw?.format === "luisterboek" ? "luisterboek" : "boek",
+    listenedMinutes:
+      raw?.listenedMinutes != null && Number.isFinite(Number(raw.listenedMinutes))
+        ? Math.max(0, Math.round(Number(raw.listenedMinutes)))
+        : null,
+    totalMinutes:
+      raw?.totalMinutes != null && Number.isFinite(Number(raw.totalMinutes))
+        ? Math.max(0, Math.round(Number(raw.totalMinutes)))
+        : null,
+    playbackSpeed: normalizePlaybackSpeed(raw?.playbackSpeed),
     sourceNote: typeof raw?.sourceNote === "string" ? raw.sourceNote.trim() : "",
     savedMood: ["licht", "meeslepend", "nadenken"].includes(raw?.savedMood)
       ? raw.savedMood
@@ -152,9 +247,16 @@ function normalizeEntry(raw) {
   };
 }
 
-function getLatestAnchor(entry, maxPage = null) {
+function formatAnchorPosition(entry, value) {
+  if (entry.format === "luisterboek") {
+    return formatClockTime(value);
+  }
+  return `p. ${value}`;
+}
+
+function getLatestAnchor(entry, maxPosition = null) {
   const valid = entry.anchors
-    .filter((item) => maxPage == null || item.page <= maxPage)
+    .filter((item) => maxPosition == null || item.page <= maxPosition)
     .sort((a, b) => a.page - b.page);
   return valid.length > 0 ? valid[valid.length - 1] : null;
 }
@@ -203,15 +305,28 @@ function mergeImportedStore(existingStore, importedPayload) {
       }
     });
 
+    const useCleanProgress = clean.pageUpdatedAt >= current.pageUpdatedAt;
     merged[key] = {
+      format:
+        clean.format === "luisterboek" || current.format === "luisterboek"
+          ? useCleanProgress
+            ? clean.format
+            : current.format
+          : "boek",
+      listenedMinutes: useCleanProgress
+        ? clean.listenedMinutes ?? current.listenedMinutes
+        : current.listenedMinutes ?? clean.listenedMinutes,
+      totalMinutes: clean.totalMinutes ?? current.totalMinutes,
+      playbackSpeed: useCleanProgress
+        ? clean.playbackSpeed
+        : current.playbackSpeed || clean.playbackSpeed,
       sourceNote: clean.sourceNote || current.sourceNote,
       savedMood: clean.savedMood || current.savedMood,
       displayTitle: clean.displayTitle || current.displayTitle,
       displayAuthor: clean.displayAuthor || current.displayAuthor,
-      lastTrackedPage:
-        clean.pageUpdatedAt >= current.pageUpdatedAt
-          ? clean.lastTrackedPage ?? current.lastTrackedPage
-          : current.lastTrackedPage,
+      lastTrackedPage: useCleanProgress
+        ? clean.lastTrackedPage ?? current.lastTrackedPage
+        : current.lastTrackedPage,
       pageUpdatedAt: Math.max(clean.pageUpdatedAt, current.pageUpdatedAt),
       anchors: current.anchors.sort((a, b) => a.page - b.page),
     };
@@ -241,20 +356,6 @@ function exportExtraNotes() {
   link.remove();
   URL.revokeObjectURL(url);
 }
-
-function setInputValue(input, value) {
-  if (!input || value == null) return;
-  const proto = Object.getPrototypeOf(input);
-  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-  if (setter) {
-    setter.call(input, String(value));
-  } else {
-    input.value = String(value);
-  }
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
 function findFieldByLabel(container, labelPart) {
   const needle = labelPart.toLowerCase();
   const labels = [...container.querySelectorAll("label")];
@@ -420,7 +521,7 @@ function extractBookFromCard(triggerEl) {
     const titleIdx = lines.findIndex((l) => l === title);
     if (titleIdx >= 0 && lines[titleIdx + 1]) {
       const candidate = lines[titleIdx + 1].replace(/^door\s+/i, "").trim();
-      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|\d+|☆|★)/i.test(candidate)) {
+      if (!/^(review|waar was ik|ankerzin|bewerk|p\.|pagina|luisterboek|\d+|☆|★)/i.test(candidate)) {
         author = candidate;
       }
     }
@@ -525,6 +626,7 @@ function syncActiveCardPageTimestamps() {
 
   books.forEach((book, idx) => {
     const current = normalizeEntry(store[book.key]);
+    if (current.format === "luisterboek") return;
     const page = book.currentPage;
     if (page == null || !Number.isFinite(page)) return;
     if (page === 0 && current.lastTrackedPage != null && current.lastTrackedPage > 0) {
@@ -544,6 +646,14 @@ function syncActiveCardPageTimestamps() {
 }
 
 function resolveBestBookPage(book, entry) {
+  if (entry.format === "luisterboek") {
+    if (entry.listenedMinutes != null && entry.listenedMinutes > 0) {
+      return entry.listenedMinutes;
+    }
+    const latestAudio = getLatestAnchor(entry);
+    if (latestAudio && latestAudio.page > 0) return latestAudio.page;
+    return entry.listenedMinutes ?? 0;
+  }
   if (book.currentPage != null && book.currentPage > 0) return book.currentPage;
   if (entry.lastTrackedPage != null && entry.lastTrackedPage > 0) {
     return entry.lastTrackedPage;
@@ -566,7 +676,10 @@ function findHeaderStatusElement() {
       return false;
     }
     const text = el.textContent.trim();
-    return /^.+\s+[—–-]\s+pagina\s+\d+(?:\s+van\s+\d+)?$/i.test(text);
+    return (
+      /^.+\s+[—–-]\s+pagina\s+\d+(?:\s+van\s+\d+)?$/i.test(text) ||
+      /^.+\s+[—–-]\s+luisterboek\s+·\s+.+$/i.test(text)
+    );
   });
 
   if (match) {
@@ -585,8 +698,11 @@ function getHeaderStatusBookItem() {
   return {
     title: match[1].trim(),
     author: "",
+    format: "boek",
     page: Number(match[2]) || 0,
     totalPages: match[3] ? Number(match[3]) : null,
+    totalMinutes: null,
+    playbackSpeed: 1,
     card: null,
   };
 }
@@ -601,7 +717,10 @@ function getMostRecentBookPageItem() {
       return {
         title: book.title,
         author: book.author,
+        format: entry.format,
         page: resolveBestBookPage(book, entry),
+        totalMinutes: entry.totalMinutes,
+        playbackSpeed: entry.playbackSpeed,
         updatedAt: entry.pageUpdatedAt || 0,
         order: idx,
         card: book.card,
@@ -630,7 +749,10 @@ function getMostRecentBookPageItem() {
       return {
         title: entry.displayTitle || formatDisplayLabel(storedTitle),
         author: entry.displayAuthor || formatDisplayLabel(storedAuthor || ""),
+        format: entry.format,
         page: resolveBestBookPage({ currentPage: null }, entry),
+        totalMinutes: entry.totalMinutes,
+        playbackSpeed: entry.playbackSpeed,
         updatedAt: entry.pageUpdatedAt || 0,
         card: null,
       };
@@ -646,6 +768,17 @@ function updateHeaderStatusLine(preferredTotal = null) {
   const item = getMostRecentBookPageItem();
   if (!item) return;
 
+  if (item.format === "luisterboek") {
+    const nextAudioText =
+      item.title +
+      " — " +
+      formatAudioProgressLabel(item.page, item.totalMinutes, item.playbackSpeed);
+    if (statusEl.textContent.trim() !== nextAudioText) {
+      statusEl.textContent = nextAudioText;
+    }
+    return;
+  }
+
   const existingMatch = statusEl.textContent
     .trim()
     .match(/^(.+?)\s+[—–-]\s+pagina\s+\d+(?:\s+van\s+(\d+))?$/i);
@@ -659,12 +792,13 @@ function updateHeaderStatusLine(preferredTotal = null) {
       ? existingTotal
       : null;
 
-  const suffix = total ? ` van ${total}` : "";
-  const nextText = `${item.title} — pagina ${item.page}${suffix}`;
+  const suffix = total ? " van " + total : "";
+  const nextText = item.title + " — pagina " + item.page + suffix;
   if (statusEl.textContent.trim() !== nextText) {
     statusEl.textContent = nextText;
   }
 }
+
 
 let highlightTimer = null;
 
@@ -710,10 +844,17 @@ function showTopBarRecapNotice(anchorButton, specificItem = null) {
   notice.innerHTML = "";
   const msg = document.createElement("span");
   if (item) {
-    const titlePart = item.author ? `${item.title} (${item.author})` : item.title;
-    msg.textContent = `${titlePart} — pagina ${item.page}`;
+    const titlePart = item.author ? item.title + " (" + item.author + ")" : item.title;
+    if (item.format === "luisterboek") {
+      msg.textContent =
+        titlePart +
+        " — " +
+        formatAudioProgressLabel(item.page, item.totalMinutes, item.playbackSpeed);
+    } else {
+      msg.textContent = titlePart + " — pagina " + item.page;
+    }
   } else {
-    msg.textContent = "Je hebt nog geen opgeslagen pagina bij je huidige boeken.";
+    msg.textContent = "Je hebt nog geen opgeslagen voortgang bij je huidige boeken.";
   }
 
   const closeBtn = document.createElement("button");
@@ -732,6 +873,7 @@ function showTopBarRecapNotice(anchorButton, specificItem = null) {
   }
 }
 
+
 function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   ensureExtensionStyles();
   const info = extractBookFromCard(triggerBtn);
@@ -747,6 +889,7 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   const store = loadStore();
   const key = makeBookKey(info.title, info.author);
   const entry = normalizeEntry(store[key]);
+  const isAudio = entry.format === "luisterboek";
   const editItem = editAnchorId
     ? entry.anchors.find((a) => a.id === editAnchorId) || null
     : null;
@@ -755,27 +898,33 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   editor.className = "jkb-inline-anchor-editor";
   editor.dataset.editId = editItem ? editItem.id : "";
 
-  const pageField = document.createElement("input");
-  pageField.type = "number";
-  pageField.min = "0";
-  pageField.ariaLabel = "Paginanummer";
-  pageField.style.width = "72px";
-  pageField.style.padding = "0.3rem";
-  pageField.value = String(
-    editItem ? editItem.page : resolveBestBookPage(info, entry)
-  );
+  const posField = document.createElement("input");
+  posField.style.width = isAudio ? "82px" : "72px";
+  posField.style.padding = "0.3rem";
+  const defaultPos = editItem ? editItem.page : resolveBestBookPage(info, entry);
+
+  if (isAudio) {
+    posField.type = "text";
+    posField.placeholder = "u:mm";
+    posField.ariaLabel = "Tijdstip (u:mm)";
+    posField.value = formatClockTime(defaultPos);
+  } else {
+    posField.type = "number";
+    posField.min = "0";
+    posField.ariaLabel = "Paginanummer";
+    posField.value = String(defaultPos);
+  }
 
   const typeField = document.createElement("select");
   typeField.ariaLabel = "Type notitie";
-  typeField.innerHTML = `
-    <option value="anker">Ankerzin</option>
-    <option value="personage">Personage</option>
-  `;
+  typeField.innerHTML = `<option value="anker">Ankerzin</option><option value="personage">Personage</option>`;
   typeField.value = editItem ? editItem.type : "anker";
 
   const textField = document.createElement("input");
   textField.type = "text";
-  textField.placeholder = "Korte herinnering voor deze pagina";
+  textField.placeholder = isAudio
+    ? "Korte herinnering voor dit tijdstip"
+    : "Korte herinnering voor deze pagina";
   textField.style.flex = "1";
   textField.style.minWidth = "160px";
   textField.style.padding = "0.3rem";
@@ -792,26 +941,32 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   function commitInlineSave() {
     const cleanText = textField.value.trim();
     if (!cleanText) return;
-    const pageNum = Math.max(0, Number(pageField.value) || 0);
+    const posNum = isAudio
+      ? parseDurationToMinutes(posField.value) ?? 0
+      : Math.max(0, Number(posField.value) || 0);
     const noteType = typeField.value === "personage" ? "personage" : "anker";
 
     const freshStore = loadStore();
     const current = normalizeEntry(freshStore[key]);
     current.displayTitle = info.title;
     if (info.author) current.displayAuthor = info.author;
-    current.lastTrackedPage = pageNum;
+    if (current.format === "luisterboek") {
+      current.listenedMinutes = posNum;
+    } else {
+      current.lastTrackedPage = posNum;
+    }
     current.pageUpdatedAt = Date.now();
 
     if (editItem) {
       current.anchors = current.anchors.map((a) =>
         a.id === editItem.id
-          ? { ...a, page: pageNum, type: noteType, text: cleanText }
+          ? { ...a, page: posNum, type: noteType, text: cleanText }
           : a
       );
     } else {
       current.anchors.push({
         id: makeAnchorId(),
-        page: pageNum,
+        page: posNum,
         type: noteType,
         text: cleanText,
       });
@@ -828,7 +983,7 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   saveBtn.addEventListener("click", commitInlineSave);
   closeBtn.addEventListener("click", () => editor.remove());
 
-  [pageField, textField].forEach((inp) => {
+  [posField, textField].forEach((inp) => {
     inp.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -840,7 +995,7 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
     });
   });
 
-  editor.appendChild(pageField);
+  editor.appendChild(posField);
   editor.appendChild(typeField);
   editor.appendChild(textField);
   editor.appendChild(saveBtn);
@@ -864,7 +1019,11 @@ function toggleInlineAnchorEditor(triggerBtn, editAnchorId = null) {
   editor.appendChild(closeBtn);
 
   const anchorLine = info.card.querySelector(".jkb-card-latest-anchor");
-  const mountAfter = anchorLine || triggerBtn.parentElement || info.card;
+  const mountAfter =
+    anchorLine ||
+    info.card.querySelector(".jkb-card-audio-progress") ||
+    triggerBtn.parentElement ||
+    info.card;
   mountAfter.insertAdjacentElement("afterend", editor);
   textField.focus();
 }
@@ -877,9 +1036,30 @@ function renderCardLatestAnchors() {
     const info = extractBookFromCard(btn);
     if (!info || !info.card) return;
 
-    const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
     const entry = findEntryForBook(store, info.title, info.author);
-    const latest = getLatestAnchor(entry, info.currentPage);
+    const actionRow = btn.parentElement || info.card;
+
+    const existingAudio = info.card.querySelector(".jkb-card-audio-progress");
+    if (entry.format === "luisterboek") {
+      const audioText = formatAudioProgressLabel(
+        entry.listenedMinutes ?? 0,
+        entry.totalMinutes,
+        entry.playbackSpeed
+      );
+      const audioLine = existingAudio || document.createElement("p");
+      audioLine.className = "jkb-card-audio-progress";
+      audioLine.textContent = audioText;
+      if (!existingAudio) {
+        actionRow.insertAdjacentElement("afterend", audioLine);
+      }
+    } else if (existingAudio) {
+      existingAudio.remove();
+    }
+
+    const existingLine = info.card.querySelector(".jkb-card-latest-anchor");
+    const maxPos =
+      entry.format === "luisterboek" ? entry.listenedMinutes : info.currentPage;
+    const latest = getLatestAnchor(entry, maxPos);
 
     if (!latest) {
       if (existingLine) existingLine.remove();
@@ -887,7 +1067,8 @@ function renderCardLatestAnchors() {
     }
 
     const label = latest.type === "personage" ? "Personage" : "Ankerzin";
-    const text = `p. ${latest.page} · ${label}: ${latest.text}`;
+    const text =
+      formatAnchorPosition(entry, latest.page) + " · " + label + ": " + latest.text;
 
     if (
       existingLine &&
@@ -901,7 +1082,7 @@ function renderCardLatestAnchors() {
     line.className = "jkb-card-latest-anchor";
     line.dataset.anchorId = latest.id;
     line.dataset.anchorText = text;
-    line.title = `${text} (klik om te bewerken)`;
+    line.title = text + " (klik om te bewerken)";
     line.tabIndex = 0;
     line.setAttribute("role", "button");
     line.innerHTML = "";
@@ -924,8 +1105,8 @@ function renderCardLatestAnchors() {
           toggleInlineAnchorEditor(btn, line.dataset.anchorId);
         }
       });
-      const actionRow = btn.parentElement || info.card;
-      actionRow.insertAdjacentElement("afterend", line);
+      const anchorHost = info.card.querySelector(".jkb-card-audio-progress") || actionRow;
+      anchorHost.insertAdjacentElement("afterend", line);
     }
   });
 }
@@ -974,9 +1155,9 @@ function injectReviewShortcutButtons() {
 
     const shortcut = document.createElement("button");
     shortcut.type = "button";
-    shortcut.className = `${btn.className} jkb-summary-jump-btn`.trim();
+    shortcut.className = (btn.className + " jkb-summary-jump-btn").trim();
     shortcut.textContent = "Waar was ik?";
-    shortcut.title = "Toon melding met pagina en laat deze tegel oplichten";
+    shortcut.title = "Toon melding met voortgang en laat deze tegel oplichten";
     shortcut.style.marginLeft = "0.35rem";
     shortcut.addEventListener(
       "click",
@@ -993,7 +1174,10 @@ function injectReviewShortcutButtons() {
           showTopBarRecapNotice(shortcut, {
             title: info.title,
             author: info.author,
+            format: entry.format,
             page: resolveBestBookPage(info, entry),
+            totalMinutes: entry.totalMinutes,
+            playbackSpeed: entry.playbackSpeed,
             card: info.card,
           });
         } else {
@@ -1005,7 +1189,7 @@ function injectReviewShortcutButtons() {
 
     const anchorBtn = document.createElement("button");
     anchorBtn.type = "button";
-    anchorBtn.className = `${btn.className} jkb-anchor-open-btn`.trim();
+    anchorBtn.className = (btn.className + " jkb-anchor-open-btn").trim();
     anchorBtn.textContent = "Ankerzin";
     anchorBtn.title = "Schrijf een korte ankerzin bij dit boek";
     anchorBtn.style.marginLeft = "0.35rem";
@@ -1030,6 +1214,62 @@ function injectBookFormFields() {
   const wrapper = document.createElement("div");
   wrapper.className = "jkb-extra-fields";
   wrapper.innerHTML = `
+    <div style="margin: 0.75rem 0;">
+      <label for="jkbBookFormat" style="display:block;font-weight:600;">
+        Type uitgave
+      </label>
+      <select id="jkbBookFormat" style="width:100%;padding:0.45rem;margin-top:0.25rem;">
+        <option value="boek">Boek (pagina's)</option>
+        <option value="luisterboek">Luisterboek (tijd)</option>
+      </select>
+    </div>
+    <div
+      id="jkbAudioFields"
+      style="display:none;margin:0.75rem 0;padding:0.65rem;border:1px solid ${LILAC_BORDER};border-radius:8px;background:${LILAC_BG};"
+    >
+      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+        <div style="flex:1;min-width:140px;">
+          <label for="jkbAudioListened" style="display:block;font-weight:600;font-size:0.9rem;">
+            Geluisterde tijd (u:mm)
+          </label>
+          <input
+            id="jkbAudioListened"
+            type="text"
+            placeholder="Bijv. 2:15 of 135"
+            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
+          />
+        </div>
+        <div style="flex:1;min-width:140px;">
+          <label for="jkbAudioTotal" style="display:block;font-weight:600;font-size:0.9rem;">
+            Totale duur (u:mm)
+          </label>
+          <input
+            id="jkbAudioTotal"
+            type="text"
+            placeholder="Bijv. 8:30 of 510"
+            style="width:100%;padding:0.4rem;margin-top:0.2rem;"
+          />
+        </div>
+      </div>
+      <div style="margin-top:0.5rem;">
+        <label for="jkbAudioSpeed" style="display:block;font-weight:600;font-size:0.9rem;">
+          Afspeelsnelheid
+        </label>
+        <select id="jkbAudioSpeed" style="width:100%;padding:0.4rem;margin-top:0.2rem;">
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1x (normaal)</option>
+          <option value="1.15">1.15x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="1.75">1.75x</option>
+          <option value="2">2x</option>
+        </select>
+      </div> 
+     <p
+        id="jkbAudioRemaining"
+        style="margin:0.45rem 0 0;font-size:0.875rem;font-weight:600;color:${LILAC_PURPLE};"
+      ></p>
+    </div>
     <div style="margin: 0.75rem 0;">
       <label for="jkbSourceNote" style="display:block;font-weight:600;">
         Waarom op je lijst? (optioneel)
@@ -1072,10 +1312,9 @@ function injectBookFormFields() {
       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
         <input
           id="jkbAnchorPage"
-          type="number"
-          min="0"
-          aria-label="Paginanummer"
-          style="width:76px;padding:0.35rem;"
+          type="text"
+          aria-label="Pagina of tijdstip"
+          style="width:84px;padding:0.35rem;"
         />
         <select id="jkbAnchorType" aria-label="Type notitie">
           <option value="anker">Ankerzin</option>
@@ -1084,7 +1323,7 @@ function injectBookFormFields() {
         <input
           id="jkbAnchorText"
           type="text"
-          placeholder="Korte herinnering voor deze pagina"
+          placeholder="Korte herinnering voor dit moment"
           style="flex:1;min-width:160px;padding:0.35rem;"
         />
         <button id="jkbAnchorAdd" type="button">Vastpinnen</button>
@@ -1107,6 +1346,12 @@ function injectBookFormFields() {
   const totalPagesInput =
     findFieldByLabel(container, "totaal aantal pagina") ||
     findFieldByLabel(container, "aantal pagina");
+  const formatSelect = wrapper.querySelector("#jkbBookFormat");
+  const audioFields = wrapper.querySelector("#jkbAudioFields");
+  const audioListened = wrapper.querySelector("#jkbAudioListened");
+  const audioTotal = wrapper.querySelector("#jkbAudioTotal");
+  const audioSpeed = wrapper.querySelector("#jkbAudioSpeed");
+  const audioRemaining = wrapper.querySelector("#jkbAudioRemaining");
   const bookPicker = wrapper.querySelector("#jkbBookPicker");
   const latestBanner = wrapper.querySelector("#jkbLatestAnchorBanner");
   const anchorBox = wrapper.querySelector("#jkbAnchorBox");
@@ -1130,6 +1375,63 @@ function injectBookFormFields() {
     return makeBookKey(titleInput?.value, authorInput?.value);
   }
 
+  function isAudioSelected() {
+    return formatSelect.value === "luisterboek";
+  }
+
+  function toggleNativePageFields(hide) {
+    [pageInput, totalPagesInput].forEach((field) => {
+      if (!field) return;
+      const label = field.id
+        ? container.querySelector('label[for="' + field.id + '"]')
+        : field.closest("label");
+      const row = field.parentElement;
+      const onlyThisFieldInRow =
+        row &&
+        row !== container &&
+        row.querySelectorAll("input, select, textarea").length === 1;
+
+      if (onlyThisFieldInRow) {
+        row.style.display = hide ? "none" : "";
+      } else {
+        field.style.display = hide ? "none" : "";
+        if (label) label.style.display = hide ? "none" : "";
+      }
+    });
+  }
+
+  function updateAudioRemainingPreview() {
+    const audio = isAudioSelected();
+    audioFields.style.display = audio ? "block" : "none";
+    toggleNativePageFields(audio);
+    anchorPage.placeholder = audio ? "u:mm" : "Pagina";
+    if (!audio) return;
+
+    const listened = parseDurationToMinutes(audioListened.value);
+    const total = parseDurationToMinutes(audioTotal.value);
+    const speed = normalizePlaybackSpeed(audioSpeed.value);
+    if (total != null && total > 0) {
+      const done = listened ?? 0;
+      const left = Math.round(Math.max(0, total - done) / speed);
+      audioRemaining.textContent =
+        "Resterende tijd: " + formatReadableDuration(left) + formatSpeedTag(speed);
+    } else if (listened != null) {
+      audioRemaining.textContent =
+        "Geluisterd: " +
+        formatReadableDuration(listened) +
+        " (vul totale duur in voor resterende tijd)";
+    } else {
+      audioRemaining.textContent = "Vul tijd in als u:mm (bijv. 2:15) of losse minuten.";
+    }
+  }
+
+  function currentProgressValue() {
+    if (isAudioSelected()) {
+      return parseDurationToMinutes(audioListened.value) ?? 0;
+    }
+    return Math.max(0, Number(pageInput?.value) || 0);
+  }
+
   function populateBookPicker() {
     const known = getKnownBooks();
     const currentSelection = bookPicker.value;
@@ -1149,7 +1451,9 @@ function injectBookFormFields() {
 
   function resetEditor() {
     editingAnchorId = null;
-    anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
+    anchorPage.value = isAudioSelected()
+      ? formatClockTime(currentProgressValue())
+      : String(currentProgressValue());
     anchorType.value = "anker";
     anchorText.value = "";
     anchorAdd.textContent = "Vastpinnen";
@@ -1159,17 +1463,24 @@ function injectBookFormFields() {
   function renderAnchors() {
     const store = loadStore();
     const key = activeKey();
-    const currentPage = Math.max(0, Number(pageInput?.value) || 0);
-    const entry = normalizeEntry(store[key]);
+    const currentPos = currentProgressValue();
+    const storedEntry = normalizeEntry(store[key]);
+    const viewEntry = {
+      ...storedEntry,
+      format: isAudioSelected() ? "luisterboek" : "boek",
+    };
 
-    const visible = entry.anchors
-      .filter((item) => item.page <= currentPage)
+    const visible = viewEntry.anchors
+      .filter((item) => item.page <= currentPos)
       .sort((a, b) => a.page - b.page);
 
     const latest = visible.length > 0 ? visible[visible.length - 1] : null;
     if (latest) {
       const latestLabel = latest.type === "personage" ? "Personage" : "Ankerzin";
-      latestBanner.textContent = `Laatste ankerzin (p. ${latest.page} · ${latestLabel}): ${latest.text}`;
+      latestBanner.textContent = `Laatste ankerzin (${formatAnchorPosition(
+        viewEntry,
+        latest.page
+      )} · ${latestLabel}): ${latest.text}`;
       latestBanner.style.display = "block";
     } else {
       latestBanner.style.display = "none";
@@ -1179,10 +1490,10 @@ function injectBookFormFields() {
     visible.forEach((item) => {
       const li = document.createElement("li");
       li.style.marginBottom = "0.35rem";
-
       const label = item.type === "personage" ? "Personage" : "Anker";
       const span = document.createElement("span");
-      span.textContent = `p. ${item.page} · ${label}: ${item.text} `;
+      span.textContent =
+        formatAnchorPosition(viewEntry, item.page) + " · " + label + ": " + item.text + " ";
 
       const editBtn = document.createElement("button");
       editBtn.type = "button";
@@ -1190,7 +1501,9 @@ function injectBookFormFields() {
       editBtn.style.marginLeft = "0.35rem";
       editBtn.addEventListener("click", () => {
         editingAnchorId = item.id;
-        anchorPage.value = String(item.page);
+        anchorPage.value = isAudioSelected()
+          ? formatClockTime(item.page)
+          : String(item.page);
         anchorType.value = item.type;
         anchorText.value = item.text;
         anchorAdd.textContent = "Bijwerken";
@@ -1220,17 +1533,45 @@ function injectBookFormFields() {
     });
   }
 
-  function hydrateBook() {
+   function hydrateBook() {
     const store = loadStore();
     const key = activeKey();
     const entry = normalizeEntry(store[key]);
+    formatSelect.value = entry.format;
+    audioListened.value =
+      entry.listenedMinutes != null ? formatClockTime(entry.listenedMinutes) : "";
+    audioTotal.value =
+      entry.totalMinutes != null ? formatClockTime(entry.totalMinutes) : "";
+    audioSpeed.value = String(entry.playbackSpeed);
     sourceInput.value = entry.sourceNote;
     moodSelect.value = entry.savedMood;
+    updateAudioRemainingPreview();
     if (!editingAnchorId) {
-      anchorPage.value = String(Math.max(0, Number(pageInput?.value) || 0));
+      anchorPage.value =
+        entry.format === "luisterboek"
+          ? formatClockTime(entry.listenedMinutes ?? 0)
+          : String(Math.max(0, Number(pageInput?.value) || 0));
     }
     renderAnchors();
   }
+
+  formatSelect.addEventListener("change", () => {
+    updateAudioRemainingPreview();
+    if (!editingAnchorId) resetEditor();
+    renderAnchors();
+  });
+
+  [audioListened, audioTotal, audioSpeed].forEach((el) => {
+    ["input", "change"].forEach((eventName) => {
+      el.addEventListener(eventName, () => {
+        updateAudioRemainingPreview();
+        if (!editingAnchorId && isAudioSelected()) {
+          anchorPage.value = formatClockTime(currentProgressValue());
+        }
+        renderAnchors();
+      });
+    });
+  });
 
   bookPicker.addEventListener("change", hydrateBook);
 
@@ -1246,30 +1587,41 @@ function injectBookFormFields() {
     const key = activeKey();
     if (!text || key === "::") return;
 
-    const targetPage = Math.max(0, Number(anchorPage.value) || 0);
+    const audio = isAudioSelected();
+    const targetPos = audio
+      ? parseDurationToMinutes(anchorPage.value) ?? currentProgressValue()
+      : Math.max(0, Number(anchorPage.value) || 0);
     const targetType = anchorType.value === "personage" ? "personage" : "anker";
     const store = loadStore();
     const current = normalizeEntry(store[key]);
 
+    current.format = audio ? "luisterboek" : "boek";
     if (titleInput?.value?.trim()) {
       current.displayTitle = titleInput.value.trim();
     }
     if (authorInput?.value?.trim()) {
       current.displayAuthor = authorInput.value.trim();
     }
-    current.lastTrackedPage = targetPage;
+    if (audio) {
+      current.listenedMinutes = targetPos;
+      current.totalMinutes = parseDurationToMinutes(audioTotal.value);
+      current.playbackSpeed = normalizePlaybackSpeed(audioSpeed.value);
+    } else {
+      current.lastTrackedPage = targetPos;
+    }
+
     current.pageUpdatedAt = Date.now();
 
     if (editingAnchorId) {
       current.anchors = current.anchors.map((a) =>
         a.id === editingAnchorId
-          ? { ...a, page: targetPage, type: targetType, text }
+          ? { ...a, page: targetPos, type: targetType, text }
           : a
       );
     } else {
       current.anchors.push({
         id: makeAnchorId(),
-        page: targetPage,
+        page: targetPos,
         type: targetType,
         text,
       });
@@ -1292,6 +1644,9 @@ function injectBookFormFields() {
     if (key === "::") return;
     const store = loadStore();
     const current = normalizeEntry(store[key]);
+    const audio = isAudioSelected();
+
+    current.format = audio ? "luisterboek" : "boek";
     current.sourceNote = sourceInput.value.trim();
     current.savedMood = moodSelect.value;
     if (titleInput?.value?.trim()) {
@@ -1300,7 +1655,13 @@ function injectBookFormFields() {
     if (authorInput?.value?.trim()) {
       current.displayAuthor = authorInput.value.trim();
     }
-    current.lastTrackedPage = Math.max(0, Number(pageInput?.value) || 0);
+    if (audio) {
+      current.listenedMinutes = parseDurationToMinutes(audioListened.value) ?? 0;
+      current.totalMinutes = parseDurationToMinutes(audioTotal.value);
+      current.playbackSpeed = normalizePlaybackSpeed(audioSpeed.value);
+    } else {
+      current.lastTrackedPage = Math.max(0, Number(pageInput?.value) || 0);
+    }
     current.pageUpdatedAt = Date.now();
     store[key] = current;
     saveStore(store);
@@ -1337,14 +1698,22 @@ function injectBookFormFields() {
     }
   });
 
-  [titleInput, authorInput, pageInput].forEach((el) => {
+  [titleInput, authorInput].forEach((el) => {
     el?.addEventListener("input", hydrateBook);
     el?.addEventListener("change", hydrateBook);
   });
+  [pageInput].forEach((el) => {
+    el?.addEventListener("input", () => {
+      if (!isAudioSelected()) hydrateBook();
+    });
+    el?.addEventListener("change", () => {
+      if (!isAudioSelected()) hydrateBook();
+    });
+  });
 
   populateBookPicker();
-  resetEditor();
   hydrateBook();
+  resetEditor();
 }
 
 function findFilterTabsContainer() {
@@ -1413,7 +1782,7 @@ async function loadOwnBookRecommendation() {
       data.label || "Geschreven door de maker van deze app"
     );
     card.style.padding = "0.85rem 1rem";
-    card.style.border = `1px solid ${LILAC_BORDER}`;
+    card.style.border = "1px solid " + LILAC_BORDER;
     card.style.borderRadius = "8px";
     card.style.background = LILAC_BG;
 
@@ -1426,7 +1795,7 @@ async function loadOwnBookRecommendation() {
 
     const heading = document.createElement("strong");
     heading.textContent = data.ondertitel
-      ? `${data.titel} — ${data.ondertitel}`
+      ? data.titel + " — " + data.ondertitel
       : data.titel;
 
     card.appendChild(badge);
@@ -1505,3 +1874,4 @@ if (document.readyState === "loading") {
 } else {
   startObserver();
 }
+
