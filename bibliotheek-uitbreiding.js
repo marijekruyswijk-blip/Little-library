@@ -481,6 +481,93 @@ function jumpToSummaryFromCard(triggerBtn) {
   }, 50);
 }
 
+function buildTopBarRecapItems() {
+  const store = loadStore();
+  const activeBooks = getKnownBooks();
+  const items = [];
+
+  activeBooks.forEach((book) => {
+    const entry = findEntryForBook(store, book.title, book.author);
+    const latest = getLatestAnchor(entry, book.currentPage);
+    if (latest) {
+      const label = latest.type === "personage" ? "Personage" : "Ankerzin";
+      items.push({
+        title: book.title,
+        author: book.author,
+        detail: `p. ${latest.page} · ${label}: ${latest.text}`,
+      });
+    } else if (book.currentPage != null && book.currentPage > 0) {
+      items.push({
+        title: book.title,
+        author: book.author,
+        detail: `Gebleven op pagina ${book.currentPage} (nog geen ankerzin opgeslagen)`,
+      });
+    }
+  });
+
+  return items;
+}
+
+function showTopBarRecapNotice(anchorBtn) {
+  const existing = document.getElementById("jkbTopbarRecapNotice");
+  if (existing) existing.remove();
+
+  const items = buildTopBarRecapItems();
+  const notice = document.createElement("div");
+  notice.id = "jkbTopbarRecapNotice";
+  notice.setAttribute("role", "status");
+  notice.setAttribute("aria-live", "polite");
+  notice.style.margin = "0.6rem auto";
+  notice.style.maxWidth = "720px";
+  notice.style.padding = "0.75rem 0.9rem";
+  notice.style.border = "1px solid rgba(127,127,127,0.35)";
+  notice.style.borderRadius = "8px";
+  notice.style.background = "rgba(127,127,127,0.1)";
+  notice.style.fontSize = "0.92rem";
+
+  const header = document.createElement("div");
+  header.style.display = "flex";
+  header.style.justifyContent = "space-between";
+  header.style.alignItems = "center";
+  header.style.gap = "0.5rem";
+
+  const heading = document.createElement("strong");
+  heading.textContent = "Waar was ik ook alweer?";
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "Sluiten";
+  closeBtn.style.fontSize = "0.8rem";
+  closeBtn.style.padding = "0.2rem 0.5rem";
+  closeBtn.addEventListener("click", () => notice.remove());
+
+  header.appendChild(heading);
+  header.appendChild(closeBtn);
+  notice.appendChild(header);
+
+  if (items.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "Je hebt nog geen opgeslagen pagina of ankerzin bij je huidige boeken.";
+    empty.style.margin = "0.4rem 0 0";
+    notice.appendChild(empty);
+  } else {
+    const list = document.createElement("ul");
+    list.style.margin = "0.45rem 0 0";
+    list.style.paddingLeft = "1.2rem";
+    items.forEach((item) => {
+      const li = document.createElement("li");
+      li.style.marginBottom = "0.25rem";
+      const bookLabel = item.author ? `${item.title} (${item.author})` : item.title;
+      li.textContent = `${bookLabel} — ${item.detail}`;
+      list.appendChild(li);
+    });
+    notice.appendChild(list);
+  }
+
+  const host = anchorBtn.closest("header, nav, div") || document.body;
+  host.insertAdjacentElement("afterend", notice);
+}
+
 function bindTopBarWhereWasIButton() {
   const buttons = [...document.querySelectorAll("button")];
   buttons.forEach((btn) => {
@@ -491,15 +578,7 @@ function bindTopBarWhereWasIButton() {
 
     btn.dataset.jkbTopbarBound = "1";
     btn.addEventListener("click", () => {
-      openAddBookFormIfNeeded();
-      let attempts = 0;
-      const timer = setInterval(() => {
-        attempts += 1;
-        injectBookFormFields();
-        if (openAnchorBoxAndFocus() || attempts >= 20) {
-          clearInterval(timer);
-        }
-      }, 50);
+      showTopBarRecapNotice(btn);
     });
   });
 }
