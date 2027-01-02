@@ -1520,6 +1520,65 @@ function bindTopBarWhereWasIButton() {
   });
 }
 
+function bindTopBarExportAndImport() {
+  const buttons = [...document.querySelectorAll("button")];
+  buttons.forEach((btn) => {
+    if (
+      btn.closest(".jkb-extra-fields") ||
+      btn.dataset.jkbUnifiedTransferBound === "1"
+    ) {
+      return;
+    }
+
+    const label = btn.textContent.trim().toLowerCase();
+    if (label === "exporteren") {
+      btn.dataset.jkbUnifiedTransferBound = "1";
+      btn.addEventListener("click", () => {
+        setTimeout(() => {
+          exportExtraNotes();
+        }, 250);
+      });
+    }
+  });
+
+  document.querySelectorAll('input[type="file"]').forEach((fileInput) => {
+    if (
+      fileInput.id === "jkbImportFile" ||
+      fileInput.dataset.jkbUnifiedImportBound === "1"
+    ) {
+      return;
+    }
+
+    fileInput.dataset.jkbUnifiedImportBound = "1";
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const source =
+          parsed && typeof parsed.data === "object" && !Array.isArray(parsed.data)
+            ? parsed.data
+            : parsed;
+        const hasExtraKeys =
+          source &&
+          typeof source === "object" &&
+          !Array.isArray(source) &&
+          Object.keys(source).some((k) => k.includes("::"));
+        if (!hasExtraKeys) return;
+
+        const merged = mergeImportedStore(loadStore(), parsed);
+        saveStore(merged);
+        renderCardLatestAnchors();
+        renderFormatFilterBar();
+        updateHeaderStatusLine();
+      } catch {
+        // Geen extra notities in dit bestand; hoofdapp handelt eigen import af
+      }
+    });
+  });
+}
+
 function injectReviewShortcutButtons() {
   const buttons = [...document.querySelectorAll("button")];
   buttons.forEach((btn) => {
@@ -1654,12 +1713,6 @@ function injectBookFormFields() {
         <button id="jkbAnchorCancel" type="button" style="display:none;">Annuleren</button>
       </div>
     </details>
-    <div style="margin: 0.75rem 0; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
-      <button id="jkbExportExtra" type="button">Notities exporteren (JSON)</button>
-      <button id="jkbImportExtra" type="button">Notities importeren (JSON)</button>
-      <input id="jkbImportFile" type="file" accept=".json,application/json" style="display:none;" />
-      <span id="jkbTransferStatus" role="status" style="font-size:0.875rem;"></span>
-    </div>
   `;
 
   const titleInput = findFieldByLabel(container, "titel");
@@ -1763,10 +1816,6 @@ function injectBookFormFields() {
   const anchorText = wrapper.querySelector("#jkbAnchorText");
   const anchorAdd = wrapper.querySelector("#jkbAnchorAdd");
   const anchorCancel = wrapper.querySelector("#jkbAnchorCancel");
-  const exportBtn = wrapper.querySelector("#jkbExportExtra");
-  const importBtn = wrapper.querySelector("#jkbImportExtra");
-  const importFile = wrapper.querySelector("#jkbImportFile");
-  const transferStatus = wrapper.querySelector("#jkbTransferStatus");
 
   let editingAnchorId = null;
 
@@ -2086,35 +2135,6 @@ function injectBookFormFields() {
     true
   );
 
-  exportBtn.addEventListener("click", () => {
-    exportExtraNotes();
-    transferStatus.textContent = "Exportbestand gedownload.";
-  });
-
-  importBtn.addEventListener("click", () => {
-    importFile.click();
-  });
-
-  importFile.addEventListener("change", async () => {
-    const file = importFile.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const merged = mergeImportedStore(loadStore(), parsed);
-      saveStore(merged);
-      populateBookPicker();
-      hydrateBook();
-      renderCardLatestAnchors();
-      updateHeaderStatusLine();
-      transferStatus.textContent = "Notities samengevoegd en geladen.";
-    } catch {
-      transferStatus.textContent = "Kon dit JSON-bestand niet lezen.";
-    } finally {
-      importFile.value = "";
-    }
-  });
-
   [titleInput, authorInput].forEach((el) => {
     el?.addEventListener("input", hydrateBook);
     el?.addEventListener("change", hydrateBook);
@@ -2361,6 +2381,7 @@ function refreshEnhancements() {
   try {
     ensureExtensionStyles();
     bindTopBarWhereWasIButton();
+    bindTopBarExportAndImport();
     injectReviewShortcutButtons();
     bindCardDeleteButtons();
     syncActiveCardPageTimestamps();
