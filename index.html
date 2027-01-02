@@ -897,8 +897,7 @@
         headers: supabaseHeaders({ Prefer: "resolution=merge-duplicates" }),
         body: JSON.stringify({
           user_id: session.user.id,
-          books: books,
-          updated_at: new Date().toISOString()
+          books: books
         })
       });
       return res.ok;
