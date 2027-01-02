@@ -243,7 +243,12 @@ function ensureExtensionStyles() {
   }
 
   #jkbOwnBookCard {
-    padding: 0.8rem 0.9rem;
+    width: calc(100% - 1.5rem) !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding: 1rem 1.05rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
   }
 
   .jkb-form-anchor-row {
@@ -2151,10 +2156,16 @@ function findFilterTabsContainer() {
 function syncOwnBookCardDimensions(card) {
   if (!card || !card.isConnected) return;
 
-  card.style.width = "100%";
-  card.style.maxWidth = "none";
-  card.style.marginLeft = "0";
-  card.style.marginRight = "0";
+  const filterRow = findFilterTabsContainer();
+  const refWidth =
+    filterRow && filterRow.parentElement
+      ? filterRow.parentElement.getBoundingClientRect().width
+      : 0;
+
+  card.style.width = refWidth > 0 ? "100%" : "calc(100% - 1.5rem)";
+  card.style.maxWidth = "720px";
+  card.style.marginLeft = "auto";
+  card.style.marginRight = "auto";
   card.style.marginTop = "0.75rem";
   card.style.marginBottom = "1rem";
 }
@@ -2193,10 +2204,11 @@ async function loadOwnBookRecommendation() {
       "aria-label",
       data.label || "Geschreven door de maker van deze app"
     );
-    card.style.padding = "0.85rem 1rem";
-    card.style.border = "1px solid " + LILAC_BORDER;
-    card.style.borderRadius = "8px";
-    card.style.background = LILAC_BG;
+    card.style.padding = "1.25rem 1.4rem";
+    card.style.border = "1px solid rgba(92, 84, 164, 0.28)";
+    card.style.borderRadius = "12px";
+    card.style.background = "rgba(92, 84, 164, 0.05)";
+    card.style.lineHeight = "1.6";
 
     const badge = document.createElement("p");
     badge.textContent = data.label || "Geschreven door de maker van deze app";
