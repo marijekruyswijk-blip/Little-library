@@ -17,7 +17,6 @@
   content="Houd je boeken en luisterboeken rustig bij in je browser, met resterende luistertijd op afspeelsnelheid en korte ankerzinnen."
 />
 <meta property="og:url" content="https://www.mylittlelibrary.nl/" />
-
   <style>
     :root {
       --bg: #f6f3ee;
@@ -669,7 +668,7 @@
     const DEFAULT_CLOUD_CONFIG = {
       url: "https://zignmepjtoltvejefcxt.supabase.co",
       key: "sb_publishable_WcUGyFj60T9Ld75DrxgHag_d6aKfwJ6",
-      table: "books"
+      table: "libraries"
     };
 
     const STATUS_MAP = {
@@ -875,13 +874,13 @@
       if (!hasSupabaseConfig() || !session?.user?.id) return;
       try {
         const res = await fetch(
-          `${cloudConfig.url}/rest/v1/${encodeURIComponent(cloudConfig.table)}?user_id=eq.${encodeURIComponent(session.user.id)}&select=data`,
+          `${cloudConfig.url}/rest/v1/${encodeURIComponent(cloudConfig.table)}?user_id=eq.${encodeURIComponent(session.user.id)}&select=books`,
           { headers: supabaseHeaders() }
         );
         if (!res.ok) return;
         const rows = await res.json();
-        if (Array.isArray(rows) && rows[0]?.data && Array.isArray(rows[0].data)) {
-          books = rows[0].data.map(normalizeBook);
+        if (Array.isArray(rows) && Array.isArray(rows[0]?.books)) {
+          books = rows[0].books.map(normalizeBook);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
           renderBooks();
           fillMissingCovers();
@@ -898,7 +897,7 @@
         headers: supabaseHeaders({ Prefer: "resolution=merge-duplicates" }),
         body: JSON.stringify({
           user_id: session.user.id,
-          data: books,
+          books: books,
           updated_at: new Date().toISOString()
         })
       });
