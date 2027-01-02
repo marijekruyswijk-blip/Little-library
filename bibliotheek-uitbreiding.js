@@ -145,6 +145,136 @@ function ensureExtensionStyles() {
       gap: 0.25rem;
       flex-shrink: 0;
     }
+.jkb-extra-fields,
+.jkb-extra-fields *,
+.jkb-format-section,
+.jkb-format-section *,
+.jkb-inline-anchor-editor,
+.jkb-inline-anchor-editor *,
+#jkbTopbarRecapNotice,
+#jkbOwnBookCard,
+#jkbFormatFilterBar {
+  box-sizing: border-box;
+}
+
+.jkb-summary-jump-btn,
+.jkb-anchor-open-btn {
+  margin-left: 0;
+}
+
+.jkb-card-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.jkb-form-anchor-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+  align-items: center;
+}
+
+@media (max-width: 600px) {
+  #jkbTopbarRecapNotice {
+    width: calc(100% - 1.5rem);
+    margin: 0.75rem auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  #jkbTopbarRecapNotice button {
+    align-self: flex-end;
+  }
+
+  .jkb-card-latest-anchor,
+  .jkb-card-audio-progress {
+    white-space: normal;
+    align-items: flex-start;
+    line-height: 1.35;
+  }
+
+  .jkb-inline-anchor-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.45rem;
+  }
+
+  .jkb-inline-anchor-history,
+  .jkb-inline-anchor-editor input[type="text"]:not([aria-label*="Tijdstip"]) {
+    grid-column: 1 / -1;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .jkb-inline-anchor-editor input,
+  .jkb-inline-anchor-editor select,
+  .jkb-inline-anchor-editor button {
+    width: 100% !important;
+    min-height: 38px;
+  }
+
+  .jkb-inline-anchor-history li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .jkb-inline-anchor-history-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .jkb-inline-anchor-history-actions button {
+    width: auto !important;
+    min-height: 34px;
+  }
+
+  #jkbFormatFilterBar {
+    gap: 0.4rem;
+  }
+
+  .jkb-format-filter-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 0.45rem 0.65rem;
+  }
+
+  #jkbOwnBookCard {
+    padding: 0.8rem 0.9rem;
+  }
+
+  .jkb-form-anchor-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.45rem;
+  }
+
+  .jkb-form-anchor-row #jkbAnchorPage,
+  .jkb-form-anchor-row #jkbAnchorType,
+  .jkb-form-anchor-row #jkbAnchorText,
+  .jkb-form-anchor-row #jkbAnchorAdd,
+  .jkb-form-anchor-row #jkbAnchorCancel {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 38px;
+  }
+
+  .jkb-form-anchor-row #jkbAnchorText {
+    grid-column: 1 / -1;
+  }
+
+  .jkb-inline-anchor-editor input,
+  .jkb-inline-anchor-editor select,
+  .jkb-extra-fields input,
+  .jkb-extra-fields select,
+  .jkb-format-section input,
+  .jkb-format-section select {
+    font-size: 16px;
+  }
+}
   `;
   document.head.appendChild(style);
 }
@@ -1397,13 +1527,14 @@ function injectReviewShortcutButtons() {
     const label = btn.textContent.trim().toLowerCase();
     if (label !== "review" && label !== "reviews") return;
     if (btn.nextElementSibling?.classList.contains("jkb-summary-jump-btn")) return;
-
+if (btn.parentElement) {
+  btn.parentElement.classList.add("jkb-card-action-row");
+}
     const shortcut = document.createElement("button");
     shortcut.type = "button";
     shortcut.className = (btn.className + " jkb-summary-jump-btn").trim();
     shortcut.textContent = "Waar was ik?";
     shortcut.title = "Toon melding met voortgang en laat deze tegel oplichten";
-    shortcut.style.marginLeft = "0.35rem";
     shortcut.addEventListener(
       "click",
       (event) => {
@@ -1437,7 +1568,6 @@ function injectReviewShortcutButtons() {
     anchorBtn.className = (btn.className + " jkb-anchor-open-btn").trim();
     anchorBtn.textContent = "Ankerzin";
     anchorBtn.title = "Schrijf een korte ankerzin bij dit boek";
-    anchorBtn.style.marginLeft = "0.35rem";
     anchorBtn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1498,7 +1628,7 @@ function injectBookFormFields() {
         style="display:none;margin:0.5rem 0;padding:0.55rem 0.7rem;border-left:3px solid ${LILAC_PURPLE};background:${LILAC_BG};border-radius:4px;font-size:0.92rem;"
       ></div>
       <ul id="jkbAnchorList" style="margin:0.5rem 0;padding-left:1.2rem;"></ul>
-      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;align-items:center;">
+<div class="jkb-form-anchor-row">
         <input
           id="jkbAnchorPage"
           type="text"
